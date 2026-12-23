@@ -1,0 +1,279 @@
+// A nave: salas, corredores, objetos, colisão e raios.
+import * as T from './vendor/three.module.min.js';
+import { DESERTO } from './deserto.js';
+import { Pecas, caixa, bola, tubo, rosca, matVert, matBrilho, matContorno, toon } from './arte.js';
+
+export const C = 2;
+// x, y, largura, altura em células de 2 m
+const SALAS_NAVE = [ // planta em anel: o Núcleo no meio e as salas em volta. "de" = canto onde os móveis foram desenhados
+  { n: 'Cantina', r: [5, 11, 11, 8], de: [19, 2], cor: '#5fb8c9', chao: ['#e9e2d0', '#d6ccb6'], canto: 2 },
+  { n: 'Paiol', r: [9, 2, 7, 6], de: [33, 3], cor: '#e0604f', chao: ['#8d7f9c', '#7f7190'], canto: 1 },
+  { n: 'Estufa', r: [41, 3, 4, 4], de: [31, 11], cor: '#69c56b', chao: ['#bfe0b4', '#acd0a2'] },
+  { n: 'Cabine', r: [20, 1, 6, 6], de: [40, 12], cor: '#4f7de0', chao: ['#7f8fc4', '#7282b6'], canto: 1 },
+  { n: 'Cristal', r: [20, 23, 7, 6], de: [33, 21], cor: '#f0b63a', chao: ['#cfc3a0', '#bfb28e'], canto: 1 },
+  { n: 'Rádio', r: [40, 22, 5, 4], de: [27, 26], cor: '#b77be0', chao: ['#c9b3dd', '#b9a2ce'] },
+  { n: 'Porão', r: [32, 10, 6, 9], de: [20, 19], cor: '#e08a45', chao: ['#c7a98a', '#b8997a'] },
+  { n: 'Sala de Rotas', r: [3, 22, 5, 4], de: [28, 16], cor: '#d8a24e', chao: ['#a9584e', '#9a4c43'] },
+  { n: 'Fiação', r: [11, 22, 5, 5], de: [14, 17], cor: '#f2d23c', chao: ['#8f9a8a', '#818c7c'] },
+  { n: 'Curativos', r: [41, 13, 5, 5], de: [13, 9], cor: '#6fd6cf', chao: ['#eef4f2', '#d8e6e3'] },
+  { n: 'Vigia', r: [1, 5, 3, 4], de: [10, 15], cor: '#8a93a8', chao: ['#7c869c', '#6f798f'] },
+  { n: 'Turbina Azul', r: [30, 1, 6, 6], de: [5, 3], cor: '#4fa3ef', chao: ['#a7a0b0', '#9891a2'], canto: 1 },
+  { n: 'Turbina Vermelha', r: [31, 22, 6, 6], de: [5, 21], cor: '#ef7a5a', chao: ['#a7a0b0', '#9891a2'], canto: 1 },
+  { n: 'Núcleo', r: [21, 11, 5, 8], de: [1, 11], cor: '#46c7e8', chao: ['#6f8fa8', '#62829b'], canto: 1 }
+];
+const CORREDORES = [
+  [18, 8, 11, 2], [18, 20, 11, 2], [18, 8, 2, 14], [27, 8, 2, 14], [20, 14, 1, 2], [26, 14, 1, 2], [22, 10, 2, 1], [23, 19, 2, 1],
+  [16, 14, 2, 2], [22, 7, 2, 1], [16, 4, 4, 2], [11, 8, 2, 3], [29, 8, 4, 2], [29, 13, 3, 2], [33, 7, 2, 3], [36, 4, 5, 2], [41, 7, 2, 6], [38, 15, 3, 2],
+  [34, 19, 2, 3], [42, 18, 2, 4], [37, 23, 3, 2], [22, 22, 2, 1], [27, 25, 4, 2], [16, 24, 4, 2], [12, 19, 2, 3], [8, 23, 3, 2], [4, 6, 5, 2], [1, 9, 2, 15]
+];
+const PLACAS = [ // sala, x, z, eixo da porta ('x' = placa atravessa em x)
+  [0, 32, 30, 'z'], [0, 24, 22, 'x'], [0, 26, 38, 'x'], [1, 24, 16, 'x'], [1, 32, 10, 'z'], [1, 18, 14, 'z'], [3, 46, 14, 'x'], [3, 40, 10, 'z'],
+  [11, 72, 10, 'z'], [11, 68, 14, 'x'], [2, 82, 10, 'z'], [2, 84, 14, 'x'], [9, 84, 26, 'x'], [9, 82, 32, 'z'], [9, 86, 36, 'x'], [6, 64, 28, 'z'], [6, 68, 20, 'x'], [6, 76, 32, 'z'], [6, 70, 38, 'x'],
+  [12, 70, 44, 'x'], [12, 74, 48, 'z'], [12, 62, 52, 'z'], [5, 80, 48, 'z'], [5, 86, 44, 'x'], [4, 46, 46, 'x'], [4, 54, 52, 'z'], [4, 40, 50, 'z'], [8, 26, 44, 'x'], [8, 32, 50, 'z'], [8, 22, 48, 'z'], [7, 16, 48, 'z'], [10, 4, 18, 'x'], [10, 8, 14, 'z'],
+  [13, 42, 30, 'z'], [13, 52, 30, 'z'], [13, 46, 22, 'x'], [13, 48, 38, 'x']
+];
+const leva = (k, x, z) => { const { r, de } = SALAS_NAVE[k]; return { x: x + (r[0] - de[0]) * C, z: z + (r[1] - de[1]) * C }; };
+const DUTOS_NAVE = [[9, 35, 19.2, 1], [0, 40.6, 17.5, 1], [3, 88.6, 33.4, 2], [12, 11.6, 51.5, 2], [4, 68, 51.5, 2], [1, 77.4, 15, 3], [7, 57.4, 38.7, 3], [13, 3.6, 24, 3], [10, 21, 32.5, 4], [11, 13.2, 7.2, 4], [8, 29.5, 35.5, 4]].map(([k, x, z, g]) => ({ ...leva(k, x, z), g }));
+const KITS_NAVE = [[9, 30.6, 26.6], [2, 63.5, 28.4], [6, 45, 53], [3, 84.5, 30], [13, 10.5, 30], [1, 69, 8]].map(([k, x, z]) => leva(k, x, z));
+
+// ---------- mapas: usa(k) troca tudo que o resto do jogo lê daqui ----------
+export const MAPAS = [{ nome: 'Nave', W: 47, H: 30, parede: 3.4, ceu: '#241748', salas: SALAS_NAVE, corredores: CORREDORES, corredor: 'Corredor', placas: PLACAS, dutos: DUTOS_NAVE, kits: KITS_NAVE }, DESERTO].map(m => {
+  const chao = new Int8Array(m.W * m.H).fill(-1), n = m.W * C * m.H * C; // -1 parede, 0.. sala, 99 corredor
+  for (const [x, y, w, h] of m.corredores) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) chao[j * m.W + i] = 99;
+  m.salas.forEach((s, k) => {
+    const [x, y, w, h] = s.r, c = s.canto || 0;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { if (Math.min(i, w - 1 - i) + Math.min(j, h - 1 - j) < c) continue; chao[(y + j) * m.W + x + i] = k; }
+  });
+  return { ...m, kits: m.kits.map(k => Array.isArray(k) ? { x: k[0], z: k[1] } : k), chao, solidos: [], animados: [], livre: new Uint8Array(n), veio: new Int32Array(n), fila: new Int32Array(n) };
+});
+export let atual, W, H, PAREDE, SALAS, DUTOS, KITS, solidos, animados; let chao, livre, veio, fila, NW, NH;
+export function usa(k) { atual = MAPAS[k]; ({ W, H, parede: PAREDE, salas: SALAS, dutos: DUTOS, kits: KITS, solidos, animados, chao, livre, veio, fila } = atual); NW = W * C; NH = H * C; }
+usa(0);
+const pos = (x, y) => x < 0 || y < 0 || x >= W || y >= H ? -1 : chao[y * W + x];
+export const salaEm = (x, z) => { const s = pos(Math.floor(x / C), Math.floor(z / C)); return s === 99 ? atual.corredor : s < 0 ? '' : SALAS[s].n; };
+
+// sólidos: {x0,x1,z0,z1,y0,y1} ou {cx,cz,r,y0,y1}
+const caixaS = (x, z, w, d, y1, y0 = 0) => solidos.push({ x0: ox + x - w / 2, x1: ox + x + w / 2, z0: oz + z - d / 2, z1: oz + z + d / 2, y0, y1 });
+const cilS = (cx, cz, r, y1, y0 = 0) => solidos.push({ cx: cx + ox, cz: cz + oz, r, y0, y1 });
+let ox = 0, oz = 0; // deslocamento dos móveis da sala que está sendo montada
+const desloca = (x, z) => { ox = x; oz = z; };
+class PecasEm extends Pecas { add(g, c, x = 0, y = 0, z = 0, ...r) { return super.add(g, c, x + ox, y, z + oz, ...r); } }
+
+export function constroi(cena) {
+  const P = new PecasEm(), G = new PecasEm(), PI = Math.PI; desloca(0, 0);
+  // ---- piso ----
+  const pv = [], pc = [], cor = new T.Color();
+  const quad = (x0, z0, x1, z1, y, c) => { cor.set(c); for (const [x, z] of [[x0, z0], [x0, z1], [x1, z1], [x0, z0], [x1, z1], [x1, z0]]) { pv.push(x, y, z); pc.push(cor.r, cor.g, cor.b); } };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const s = pos(x, y); if (s < 0) continue;
+    const cs = s === 99 ? ['#9aa3b8', '#8f98ae'] : SALAS[s].chao;
+    quad(x * C, y * C, x * C + C, y * C + C, -.02, atual.monta ? '#c4925f' : '#4b4668');
+    const g = .035; quad(x * C + g, y * C + g, x * C + C - g, y * C + C - g, 0, cs[(x + y) & 1]);
+  }
+  const pg = new T.BufferGeometry(); pg.setAttribute('position', new T.Float32BufferAttribute(pv, 3)); pg.setAttribute('color', new T.Float32BufferAttribute(pc, 3)); pg.computeVertexNormals();
+  const piso = new T.Mesh(pg, matVert); piso.receiveShadow = true; cena.add(piso);
+  // casco embaixo da nave
+  const casco = new Pecas();
+  // ---- paredes: um trecho por sequência de bordas da mesma sala ----
+  const trecho = (x0, z0, x1, z1, nx, nz, s) => { // n aponta para dentro da sala
+    const L = Math.hypot(x1 - x0, z1 - z0), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, e = .3, c = s === 99 ? '#7d88a8' : SALAS[s].cor;
+    const bl = (y0, y1, esp, cc) => { const o = -esp / 2 + (esp - e) ; const px = mx + nx * o, pz = mz + nz * o; P.add(new T.BoxGeometry(nx ? esp : L, y1 - y0, nx ? L : esp), cc, px, (y0 + y1) / 2, pz); };
+    if (atual.parte) return atual.parte({ bl, L, s: SALAS[s], nx, nz, mx, mz, P });
+    const base = '#' + new T.Color(c).lerp(new T.Color('#ffffff'), .18).getHexString();
+    bl(0, .35, .38, '#4a4468'); bl(.35, 1.5, e, base); bl(1.5, 1.68, .36, '#fff3dc'); bl(1.68, PAREDE - .25, e, '#' + new T.Color('#dfe3ee').lerp(new T.Color(c), .16).getHexString()); bl(PAREDE - .25, PAREDE, .4, '#4a4468');
+    casco.add(new T.BoxGeometry(nx ? .5 : L, 1.6, nx ? L : .5), '#6d6790', mx - nx * .25, -.85, mz - nz * .25);
+  };
+  const varre = (horiz, lado) => {
+    const A = horiz ? H : W, B = horiz ? W : H;
+    for (let a = 0; a < A; a++) {
+      let ini = -1, sa = -1;
+      const cel = (b, d = 0) => horiz ? pos(b, a + d) : pos(a + d, b);
+      for (let b = 0; b <= B; b++) {
+        const s = b < B ? cel(b) : -1, tem = s >= 0 && cel(b, lado) < 0;
+        if (ini >= 0 && (!tem || s !== sa)) {
+          const e0 = cel(ini - 1) < 0 ? .3 : 0, e1 = cel(b) < 0 ? .3 : 0, l = (a + (lado > 0 ? 1 : 0)) * C;
+          if (horiz) trecho(ini * C - e0, l, b * C + e1, l, 0, -lado, sa); else trecho(l, ini * C - e0, l, b * C + e1, -lado, 0, sa);
+          ini = -1;
+        }
+        if (tem && ini < 0) { ini = b; sa = s; }
+      }
+    }
+  };
+  varre(true, -1); varre(true, 1); varre(false, -1); varre(false, 1);
+
+  // ---- ajudantes de objetos ----
+  const bx = (x, y, z, w, h, d, c, ry = 0, r) => P.add(caixa(w, h, d, r), c, x, y + h / 2, z, 0, ry);
+  const cl = (x, y, z, r, h, c, r2, s) => P.add(tubo(r, h, r2, s), c, x, y + h / 2, z);
+  const cxS = (x, z, w, h, d, c) => { bx(x, 0, z, w, h, d, c); caixaS(x, z, w, d, h); };
+  const caixote = (x, z, s, c = '#d99a4e', y = 0) => {
+    bx(x, y, z, s, s, s, c); for (const k of [-1, 1]) { bx(x, y + s / 2 + k * s * .4 - .06, z, s + .06, .12, s + .06, '#8a5a34'); }
+    caixaS(x, z, s, s, y + s, y);
+  };
+  const barril = (x, z, c) => { cl(x, 0, z, .42, 1.15, c, .42, 18); for (const y of [.25, .85]) P.add(rosca(.43, .05), '#4a4468', x, y, z, PI / 2); cilS(x, z, .42, 1.15); };
+  const cadeira = (x, z, ry, c) => { cl(x, 0, z, .28, .08, '#4a4468'); cl(x, .05, z, .06, .4, '#4a4468'); bx(x, .42, z, .6, .14, .6, c, ry); P.add(caixa(.6, .75, .14), c, x + Math.sin(ry) * .28, .85, z + Math.cos(ry) * .28, 0, ry); cilS(x, z, .34, .56); };
+  const mesa = (x, z, r, c) => { cl(x, 0, z, .5, .1, '#4a4468'); cl(x, 0, z, .18, .8, '#6d6790'); cl(x, .78, z, r, .14, c, r, 28); cilS(x, z, r, .92); };
+  const tela = (x, y, z, w, h, ry, c) => { P.add(caixa(w + .16, h + .16, .14, .05), '#3b3560', x, y, z, 0, ry); const o = .085; G.add(new T.BoxGeometry(w, h, .02), c, x + Math.sin(ry) * o, y, z + Math.cos(ry) * o, 0, ry); for (let i = 0; i < 3; i++) G.add(new T.BoxGeometry(w * (.75 - i * .2), .04, .02), '#eafcff', x + Math.sin(ry) * (o + .01), y + h * .25 - i * h * .24, z + Math.cos(ry) * (o + .01), 0, ry); };
+
+  if (atual.monta) { atual.monta({ cena, P, bx, cl, cxS, caixaS, cilS, caixote, barril, animados, desloca }); desloca(0, 0); const m = P.malha(); m.castShadow = m.receiveShadow = true; cena.add(m); placas(cena); return; }
+  const sala = k => { const o = leva(k, 0, 0); desloca(o.x, o.z); };
+  sala(0); // móveis (coordenadas de quando foi desenhada)
+  mesa(49, 12, 1.7, '#58c4d6'); cl(49, .9, 12, .42, .14, '#fff3dc', .5); cl(49, 1.02, 12, .27, .16, '#ff3b3b'); 
+  for (const [x, z] of [[43, 8.4], [55, 8.4], [43, 15.6], [55, 15.6]]) {
+    mesa(x, z, 1.15, '#58c4d6');
+    for (let i = 0; i < 4; i++) { const a = i * PI / 2 + .78, X = x + Math.cos(a) * 1.75, Z = z + Math.sin(a) * 1.75; cl(X, 0, Z, .3, .5, '#ff8c5a', .36); cilS(X, Z, .34, .5); }
+    cl(x + .35, .92, z - .2, .14, .2, '#fff', .16); P.add(bola(.2), '#ffcf5a', x - .35, .98, z + .2, 0, 0, 0, 1, .4, 1); P.add(bola(.13), '#ff6b4a', x - .35, 1.06, z + .2);
+  }
+  cxS(46.4, 4.7, 6, 1.1, 1, '#e8e4f0'); bx(46.4, 1.1, 4.7, 6.2, .12, 1.2, '#ff8c5a'); for (let i = 0; i < 5; i++) { cl(44.2 + i * 1.1, 1.22, 4.7, .16, .3 + (i % 2) * .15, ['#ffd23f', '#ff5c8a', '#7be33c', '#3fa9ff', '#ff8c5a'][i], .12); }
+  sala(1); // móveis (coordenadas de quando foi desenhada)
+  cl(73, 0, 11, 1.1, .5, '#4a4468', 1); P.add(caixa(1.3, 1.1, 1.6), '#e0604f', 73, 1.1, 11); for (const s of [-1, 1]) { P.add(tubo(.2, 2.6), '#cfd4e6', 73 + s * .42, 1.35, 9.2, PI / 2); P.add(rosca(.24, .08), '#ffd23f', 73 + s * .42, 1.35, 7.9); } cilS(73, 11, 1.1, 1.6); caixaS(73, 9.2, 1.2, 2.6, 1.6);
+  caixote(78.6, 8, 1.2, '#d0574a'); caixote(78.6, 9.5, 1.2, '#d0574a'); caixote(78.6, 8.7, 1, '#e8b04a', 1.2); tela(73, 2, 6.4, 3, 1.1, 0, '#ff6b5c');
+  for (let i = 0; i < 4; i++) { cl(68.4 + i * .55, 0, 15.5, .2, .8, '#ffd23f', .2); P.add(bola(.2), '#ff7a3c', 68.4 + i * .55, .8, 15.5); } caixaS(69.2, 15.5, 2.1, .5, .95);
+  sala(2); // móveis (coordenadas de quando foi desenhada)
+  for (const [x, z] of [[63.2, 23.3], [66, 23.2], [68.8, 23.3]]) { cxS(x, z, 1.5, .6, 1.2, '#fff3dc'); P.add(bola(.55), '#5fc95f', x, 1, z); P.add(bola(.38), '#7be37b', x + .35, 1.25, z + .2); P.add(bola(.33), '#4caf50', x - .35, 1.2, z - .1); P.add(bola(.1), '#ff7ac8', x + .2, 1.55, z + .3); }
+  for (const x of [66.2, 67.6]) { cl(x, 0, 28.9, .5, 1.6, '#dff2ff', .5, 18); P.add(bola(.5), '#dff2ff', x, 1.6, 28.9); P.add(rosca(.51, .06), '#3fa9ff', x, .9, 28.9, PI / 2); cilS(x, 28.9, .5, 2); }
+  sala(3); // móveis (coordenadas de quando foi desenhada)
+  for (let i = -1; i <= 1; i++) { const z = 30 + i * 2.4, x = 90.6 - Math.abs(i) * .5; bx(x, 0, z, 1.1, 1, 2.2, '#5a6bb8', -i * .25); tela(x + .1, 1.55, z, 1.9, .9, -PI / 2 - i * .25, i ? '#3fa9ff' : '#46e0b0'); caixaS(x, z, 1.4, 2.4, 2); }
+  cadeira(87.6, 28.4, -PI / 2, '#ff8c5a'); cadeira(87.6, 31.6, -PI / 2, '#ff8c5a'); cxS(83.5, 25.3, 2.4, 1, 1, '#8794d6'); cxS(83.5, 34.7, 2.4, 1, 1, '#8794d6');
+  sala(4); // móveis (coordenadas de quando foi desenhada)
+  cl(73, 0, 48, 1.2, .5, '#4a4468', 1.05, 6); cl(73, .5, 48, .8, .3, '#f0b63a', .7, 6); cilS(73, 48, 1.15, 2.4);
+  for (let i = 0; i < 6; i++) { const a = i * PI / 3; G.add(tubo(.5, .04, .5, 6), i % 3 ? '#ffe9a0' : '#ff8a70', 73 + Math.cos(a) * 3.2, .02, 48 + Math.sin(a) * 3.2); } caixote(78.4, 50.6, 1.1, '#c9b06a'); caixote(69, 44, 1.1, '#c9b06a');
+  sala(5); // móveis (coordenadas de quando foi desenhada)
+  cxS(59, 58.9, 5, 1, 1.2, '#9a6cc4'); for (let i = 0; i < 3; i++) tela(57.4 + i * 1.6, 1.6, 59.2, 1.2, .8, PI, ['#ff7ac8', '#ffd23f', '#46e0b0'][i]); caixaS(59, 59.2, 5, .4, 2);
+  cl(62.7, 0, 54, .5, .9, '#4a4468', .3); P.add(new T.SphereGeometry(.9, 18, 8, 0, PI * 2, 0, PI / 2.6), '#fff3dc', 62.5, 2.1, 54, 2.5, 0, .5); cl(62.7, .8, 54, .08, .8, '#4a4468'); cilS(62.7, 54, .55, 2); cadeira(58, 57, 0, '#b77be0');
+  sala(6); // móveis (coordenadas de quando foi desenhada)
+  caixote(42, 41, 1.5); caixote(43.7, 41.2, 1.3, '#c98440'); caixote(42.4, 41, 1.1, '#e3ab62', 1.5); caixote(49.8, 43.5, 1.5, '#c98440'); caixote(46, 47, 1.6); caixote(47.7, 47.3, 1.1, '#e3ab62'); caixote(49.6, 54, 1.4);
+  barril(41.2, 54.6, '#ff5c4d'); barril(42.3, 54.4, '#3fa9ff'); barril(41.7, 53.4, '#ffd23f'); barril(51, 45.4, '#7be33c');
+  sala(7); // móveis (coordenadas de quando foi desenhada)
+  bx(61, 0, 36, 3.4, .9, 1.9, '#7a4a3a'); bx(61, .9, 36, 3.6, .12, 2.1, '#d8a24e'); caixaS(61, 36, 3.6, 2.1, 1.02); cxS(64.9, 33.4, 1.4, 1.3, 1, '#c78f45'); tela(61, 2, 32.35, 3, 1, 0, '#3fe0ff');
+  sala(8); // móveis (coordenadas de quando foi desenhada)
+  for (const [x, z] of [[31.5, 37], [34.6, 37], [31.5, 40.6]]) { cxS(x, z, 1.8, 2.3, 1, '#6d7a6a'); for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { P.add(caixa(.1, .1, .06), '#3b3650', x - .6 + i * .4, 1.95, z + s * .5); P.add(tubo(.035, .8), ['#ff4d4d', '#ffd23f', '#3fa9ff', '#ff7ac8'][i], x - .6 + i * .4, 1.5, z + s * .52, 0, 0, (i % 2 ? .2 : -.2)); P.add(caixa(.1, .1, .06), '#3b3650', x - .6 + i * .4, 1.05, z + s * .5); } }
+  sala(9); // móveis (coordenadas de quando foi desenhada)
+  for (const [x, z] of [[27.3, 20.4], [27.3, 27.2]]) { bx(x, 0, z, 2, .5, 1.1, '#b9cfd6'); bx(x, .5, z, 2, .2, 1.05, '#fff'); bx(x - .65, .68, z, .5, .16, .8, '#ffd9e4'); bx(x + .4, .69, z, 1.1, .08, 1.12, '#6fd6cf'); caixaS(x, z, 2, 1.1, .72); }
+  cl(33.5, 0, 25.8, 1, .16, '#6d6790', .95, 24); G.add(rosca(.8, .06, 28), '#4dffb8', 33.5, .19, 25.8, PI / 2); cilS(33.5, 25.8, 1, .16); bx(35.3, 0, 22.3, .9, 1.1, 1.8, '#dfeef0'); caixaS(35.3, 22.3, .9, 1.8, 1.1);
+  sala(10); // móveis (coordenadas de quando foi desenhada)
+  cxS(23, 31, 3.6, .9, 1, '#5d667c'); for (let i = -1; i <= 1; i++) tela(23 + i * 1.2, 1.7, 30.6, 1, .75, 0, i ? '#46e0b0' : '#ffb03a'); caixaS(23, 30.7, 3.6, .5, 2.1); cadeira(23, 32.5, 0, '#ff5c4d');
+  // Motores (10..22, 6..18 e 42..54)
+  for (const [k, z0, cor] of [[11, 12, '#4fa3ef'], [12, 48, '#ef7a5a']]) {
+    sala(k);
+    P.add(tubo(1.25, 4, 1.25, 22), '#8a86a6', 15, 1.35, z0, 0, 0, PI / 2); P.add(tubo(1.6, .7, 1.6, 22), cor, 13.4, 1.35, z0, 0, 0, PI / 2); P.add(tubo(1.6, .7, 1.6, 22), cor, 16.6, 1.35, z0, 0, 0, PI / 2);
+    G.add(tubo(1.29, .28, 1.29, 22), '#6df0ff', 15, 1.35, z0, 0, 0, PI / 2); G.add(tubo(1, .1, 1, 22), '#ffb84a', 12.95, 1.35, z0, 0, 0, PI / 2); bx(15, 0, z0, 3.6, .5, 2.4, '#4a4468'); caixaS(15, z0, 4.3, 3, 2.9);
+    barril(20.6, z0 - 3.6, '#ffd23f');
+  }
+  sala(13); // móveis (coordenadas de quando foi desenhada)
+  cl(6.4, 0, 30, 1.7, .4, '#4a4468', 1.6, 24); cl(6.4, 3, 30, 1.5, .3, '#4a4468', 1.6, 24); cilS(6.4, 30, 1.55, 3.4); cl(6.4, .4, 30, 1.2, .3, '#8a86a6', 1.1, 24);
+  for (const z of [26, 34]) { cxS(3, z, 1, 1.1, 2, '#5b7f9c'); tela(3, 1.55, z, 1.5, .8, PI / 2, '#46c7e8'); }
+  desloca(0, 0); // tubos nos corredores longos
+  for (const [x, z] of [[2.5, 22], [2.5, 40], [57.5, 20.5], [36.5, 38]]) { P.add(tubo(.13, 3.4), '#ef9a5a', x, 1.7, z); P.add(tubo(.1, 3.4), '#7fd0e0', x, 1.7, z + .4); P.add(rosca(.14, .05), '#4a4468', x, 1, z, PI / 2); }
+  // Dutos
+  for (const d of DUTOS) { bx(d.x, 0, d.z, 1.3, .08, 1.1, '#3f4a5e', 0, .03); for (let i = -2; i <= 2; i++) bx(d.x, .08, d.z + i * .18, 1.05, .05, .08, '#8fa0b8', 0, .02); }
+
+  const M = P.malha(); M.castShadow = M.receiveShadow = true; cena.add(M);
+  cena.add(casco.malha(matVert, null)); cena.add(new T.Mesh(G.geo(), matBrilho));
+
+  // ---- peças que se mexem ----
+  const nuc = new T.Mesh(tubo(.85, 2.4, .85, 20), new T.MeshBasicMaterial({ color: '#7df4ff' })); const nu = leva(13, 6.4, 30), ho = leva(7, 61, 36), cr = leva(4, 73, 48); nuc.position.set(nu.x, 1.8, nu.z); cena.add(nuc);
+  const an = [0, 1, 2].map(i => { const p = new Pecas().add(rosca(1.15, .1, 28), '#ffd23f').malha(); p.rotation.x = PI / 2; p.position.set(nu.x, 1 + i * .7, nu.z); cena.add(p); return p; });
+  const holo = new T.Mesh(new T.IcosahedronGeometry(.55, 0), new T.MeshBasicMaterial({ color: '#6fe9ff', wireframe: true })); holo.position.set(ho.x, 1.85, ho.z); cena.add(holo);
+  const esc = new Pecas().add(new T.OctahedronGeometry(.6), '#ffd23f').malha(); esc.position.set(cr.x, 1.7, cr.z); cena.add(esc);
+  animados.push(t => { an.forEach((a, i) => { a.position.y = 1.7 + Math.sin(t * 1.6 + i * 2.1) * .75; a.scale.setScalar(1 + Math.sin(t * 3 + i) * .05); }); nuc.material.color.setHSL(.51, 1, .68 + Math.sin(t * 5) * .08); holo.rotation.y = t; holo.rotation.x = t * .6; esc.rotation.y = t * 1.4; esc.position.y = 1.75 + Math.sin(t * 2) * .15; });
+
+  placas(cena);
+  // ---- espaço ----
+  const est = [], ec = []; for (let i = 0; i < 1600; i++) { const v = new T.Vector3().randomDirection().multiplyScalar(380); est.push(v.x + 47, v.y, v.z + 30); const b = .5 + Math.random() * .5; ec.push(b, b * (.8 + Math.random() * .2), b); }
+  const eg = new T.BufferGeometry(); eg.setAttribute('position', new T.Float32BufferAttribute(est, 3)); eg.setAttribute('color', new T.Float32BufferAttribute(ec, 3));
+  cena.add(new T.Points(eg, new T.PointsMaterial({ size: 3, sizeAttenuation: false, vertexColors: true })));
+  const planeta = (x, y, z, r, c, c2, anel) => { const p = new Pecas().add(bola(r, 40), c).add(rosca(r * .94, r * .1, 40), c2, 0, r * .3, 0, PI / 2).add(rosca(r * .985, r * .06, 40), c2, 0, -r * .15, 0, PI / 2); if (anel) p.add(rosca(r * 1.6, r * .09, 48), anel, 0, 0, 0, PI / 2, 0, 0, 1, 1, .3); const m = p.malha(); m.position.set(x, y, z); m.rotation.set(.3, 0, .35); cena.add(m); };
+  planeta(-90, 95, -140, 42, '#ff8f6b', '#ffb48a', '#ffe0a3'); planeta(210, 60, 40, 24, '#6fd6cf', '#9ff0e2'); planeta(60, 70, 230, 30, '#b48bff', '#cfb0ff');
+}
+
+function placas(cena) {
+  const PI = Math.PI, viga = atual.monta ? '#8a5a34' : '#4a4468';
+  const mp = new T.MeshBasicMaterial({ transparent: true });
+  for (const [s, x, z, e] of atual.placas) {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 96; const c = cv.getContext('2d');
+    c.fillStyle = '#1b1230'; c.beginPath(); c.roundRect(0, 0, 512, 96, 26); c.fill(); c.fillStyle = SALAS[s].cor; c.beginPath(); c.roundRect(8, 8, 496, 80, 20); c.fill();
+    c.fillStyle = '#1b1230'; c.font = '54px "Lilita One", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(SALAS[s].n, 256, 51);
+    const tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 8; const m = mp.clone(); m.map = tx;
+    for (const l of [0, PI]) { const pl = new T.Mesh(new T.PlaneGeometry(2.7, .5), m); const ry = (e === 'z' ? PI / 2 : 0) + l; pl.position.set(x + Math.sin(ry) * .09, 2.9, z + Math.cos(ry) * .09); pl.rotation.y = ry; cena.add(pl); }
+    const v = new Pecas().add(caixa(4.3, .3, .3, .06), viga, 0, .4, 0).add(caixa(2.8, .58, .14, .06), viga, 0, 0, 0).malha(); v.position.set(x, 2.9, z); if (e === 'z') v.rotation.y = PI / 2; v.castShadow = true; cena.add(v);
+  }
+}
+
+// ---------- colisão ----------
+export function empurra(e, r, alt) { // resolve círculo contra paredes e objetos
+  const x0 = Math.floor((e.x - r) / C), x1 = Math.floor((e.x + r) / C), z0 = Math.floor((e.z - r) / C), z1 = Math.floor((e.z + r) / C);
+  const ret = (a0, a1, b0, b1) => {
+    const px = Math.max(a0, Math.min(e.x, a1)), pz = Math.max(b0, Math.min(e.z, b1)), dx = e.x - px, dz = e.z - pz, q = dx * dx + dz * dz;
+    if (q >= r * r) return;
+    if (q > 1e-9) { const l = Math.sqrt(q); e.x = px + dx / l * r; e.z = pz + dz / l * r; return; }
+    const o = [e.x - a0, a1 - e.x, e.z - b0, b1 - e.z], m = Math.min(...o), i = o.indexOf(m);
+    if (i === 0) e.x = a0 - r; else if (i === 1) e.x = a1 + r; else if (i === 2) e.z = b0 - r; else e.z = b1 + r;
+  };
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (pos(x, z) < 0) ret(x * C, x * C + C, z * C, z * C + C);
+  for (const s of solidos) {
+    if (e.y >= s.y1 - .36 || e.y + alt <= s.y0) continue;
+    if (s.r) { const dx = e.x - s.cx, dz = e.z - s.cz, R = s.r + r, q = dx * dx + dz * dz; if (q < R * R) { const l = Math.sqrt(q) || 1e-4; e.x = s.cx + dx / l * R; e.z = s.cz + dz / l * R; } }
+    else ret(s.x0, s.x1, s.z0, s.z1);
+  }
+}
+export function alturaChao(x, z, y, r) {
+  let h = 0;
+  for (const s of solidos) {
+    if (s.y1 > y + .37 || s.y1 <= h) continue;
+    if (s.r ? Math.hypot(x - s.cx, z - s.cz) < s.r + r * .6 : x > s.x0 - r * .6 && x < s.x1 + r * .6 && z > s.z0 - r * .6 && z < s.z1 + r * .6) h = s.y1;
+  }
+  return h;
+}
+export function raio(ox, oy, oz, dx, dy, dz, max) { // distância até bater no mapa
+  let t = max;
+  if (dy < 0) t = Math.min(t, -oy / dy);
+  let cx = Math.floor(ox / C), cz = Math.floor(oz / C); const sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1;
+  const ax = Math.abs(C / (dx || 1e-9)), az = Math.abs(C / (dz || 1e-9));
+  let mx = Math.abs(((cx + (sx > 0 ? 1 : 0)) * C - ox) / (dx || 1e-9)), mz = Math.abs(((cz + (sz > 0 ? 1 : 0)) * C - oz) / (dz || 1e-9));
+  for (let i = 0; i < 120; i++) {
+    const d = Math.min(mx, mz); if (d > t) break;
+    if (mx < mz) { cx += sx; mx += ax; } else { cz += sz; mz += az; }
+    if (pos(cx, cz) < 0 && oy + dy * d < PAREDE) { t = d; break; }
+    if (oy + dy * d > PAREDE + .5 && dy > 0) break;
+  }
+  for (const s of solidos) {
+    let a, b;
+    if (s.r) {
+      const x = ox - s.cx, z = oz - s.cz, A = dx * dx + dz * dz, B = x * dx + z * dz, K = x * x + z * z - s.r * s.r, D = B * B - A * K;
+      if (A < 1e-9) { if (K > 0) continue; a = 0; b = max; } else { if (D < 0) continue; const q = Math.sqrt(D); a = (-B - q) / A; b = (-B + q) / A; }
+    } else {
+      const ix = 1 / (dx || 1e-9), iz = 1 / (dz || 1e-9); const a1 = (s.x0 - ox) * ix, a2 = (s.x1 - ox) * ix, b1 = (s.z0 - oz) * iz, b2 = (s.z1 - oz) * iz;
+      a = Math.max(Math.min(a1, a2), Math.min(b1, b2)); b = Math.min(Math.max(a1, a2), Math.max(b1, b2));
+    }
+    const iy = 1 / (dy || 1e-9), y1 = (s.y0 - oy) * iy, y2 = (s.y1 - oy) * iy; a = Math.max(a, Math.min(y1, y2)); b = Math.min(b, Math.max(y1, y2));
+    if (b >= Math.max(a, 0) && a >= 0 && a < t) t = a;
+  }
+  return t;
+}
+export const ve = (a, b) => { const x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, d = Math.hypot(x, y, z) || 1; return raio(a.x, a.y, a.z, x / d, y / d, z / d, d) >= d - .01; };
+
+// ---------- caminhos dos robôs (malha de 1 m) ----------
+export function preparaCaminhos() {
+  for (let z = 0; z < NH; z++) for (let x = 0; x < NW; x++) { const e = { x: x + .5, z: z + .5, y: 0 }, a = e.x, b = e.z; if (pos(x >> 1, z >> 1) < 0) continue; empurra(e, .42, 1.4); livre[z * NW + x] = Math.hypot(e.x - a, e.z - b) < .02 ? 1 : 0; }
+  // cantinhos sem ligação com o resto não contam: ninguém nasce nem passa por lá
+  const a = Math.floor(KITS[0].z) * NW + Math.floor(KITS[0].x), viu = new Uint8Array(livre.length); let i = 0, n = 0; fila[n++] = a; viu[a] = 1;
+  while (i < n) { const c = fila[i++]; for (const d of [1, -1, NW, -NW]) { const k = c + d; if (k >= 0 && k < livre.length && livre[k] && !viu[k]) { viu[k] = 1; fila[n++] = k; } } }
+  livre.set(viu);
+}
+export const passa = (x, z) => livre[Math.floor(z) * NW + Math.floor(x)] === 1;
+function perto(x, z) { x = Math.floor(x); z = Math.floor(z); for (let r = 0; r < 5; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const a = x + i, b = z + j; if (a >= 0 && b >= 0 && a < NW && b < NH && livre[b * NW + a]) return b * NW + a; } return -1; }
+export function caminho(x0, z0, x1, z1) {
+  const a = perto(x0, z0), b = perto(x1, z1); if (a < 0 || b < 0) return [];
+  veio.fill(-1); veio[b] = b; let i = 0, n = 0; fila[n++] = b;
+  while (i < n && veio[a] < 0) { const c = fila[i++]; for (const d of [1, -1, NW, -NW]) { const k = c + d; if (k >= 0 && k < livre.length && livre[k] && veio[k] < 0) { veio[k] = c; fila[n++] = k; } } }
+  if (veio[a] < 0) return []; const r = []; for (let c = a; c !== b; c = veio[c]) r.push({ x: c % NW + .5, z: Math.floor(c / NW) + .5 }); r.push({ x: b % NW + .5, z: Math.floor(b / NW) + .5 }); return r;
+}
+export const retaLivre = (x0, z0, x1, z1) => { const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / .35); for (let i = 0; i <= n; i++) if (!passa(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return false; return true; };
+export function pontoSolto() { for (;;) { const s = SALAS[Math.floor(Math.random() * SALAS.length)].r, x = (s[0] + Math.random() * s[2]) * C, z = (s[1] + Math.random() * s[3]) * C; if (passa(x, z)) return { x, z }; } }
+
+export function desenhaMapa(c, e, nomes) { // mapa 2D, e = pixels por célula
+  c.lineJoin = 'round'; c.fillStyle = '#1b1230';
+  const g = 3; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (pos(x, y) >= 0) c.fillRect(x * e - g, y * e - g, e + g * 2, e + g * 2);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const s = pos(x, y); if (s < 0) continue; c.fillStyle = s === 99 ? '#aeb6cb' : SALAS[s].cor; c.fillRect(x * e, y * e, e + .5, e + .5); }
+  if (nomes) { c.textAlign = 'center'; c.textBaseline = 'middle'; const f = Math.min(e, 26); c.font = `${f * .85}px "Lilita One", sans-serif`; c.fillStyle = '#1b1230'; for (const s of SALAS) { if (atual.monta && s.r[2] * s.r[3] < 14) continue; const p = s.n.split(' '); p.forEach((t, i) => c.fillText(t, (s.r[0] + s.r[2] / 2) * e, (s.r[1] + s.r[3] / 2) * e + (i - (p.length - 1) / 2) * f, s.r[2] * e + e * 1.6)); } }
+}

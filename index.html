@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Nave Pipoca</title>
+<meta name="claude:search" content="Jogo de tiro em primeira pessoa (FPS) 3D multiplayer para o navegador, em português. Bonequinhos mascarados de desenho animado disputam quem faz mais pontos dentro de uma nave espacial com salas, corredores e dutos. Visual de gibi com contorno e retícula. Dá para treinar sozinho contra robôs.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link id="fonte" rel="stylesheet" media="print" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;900&display=swap">
+<style>
+:root{--ink:#1b1230;--pap:#fff6e2;--lar:#ff7a3c;--ama:#ffd23f;--ver:#ff4d4d;--ok:#3ecb7a;color-scheme:light}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;height:100vh;height:100dvh;overflow:hidden;background:#241748;color:var(--ink);font:700 16px/1.4 Nunito,system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+canvas#tela{position:fixed;inset:0;width:100%;height:100%;display:block}
+h1,h2,b.t,button,.num{font-family:"Lilita One",Nunito,sans-serif;font-weight:400}
+button{font-size:18px;min-height:44px;padding:8px 18px;border:3px solid var(--ink);border-radius:14px;background:#fff;color:var(--ink);cursor:pointer;box-shadow:0 4px 0 var(--ink)}
+button:hover{background:var(--ama)}button:active{transform:translateY(4px);box-shadow:none}
+:focus-visible{outline:4px solid #3fa9ff;outline-offset:2px}
+input{font:900 18px Nunito,sans-serif;color:var(--ink);width:100%;min-height:46px;padding:6px 14px;border:3px solid var(--ink);border-radius:14px;background:#fff}
+/* menu */
+#menu{position:fixed;inset:0;display:flex;align-items:center;padding:24px clamp(16px,5vw,72px);overflow:auto}
+#cartao{width:min(430px,100%);margin:auto 0;background:var(--pap);border:4px solid var(--ink);border-radius:28px;padding:18px 24px 20px;box-shadow:0 8px 0 var(--ink);display:grid;gap:11px}
+h1{margin:0;font-size:clamp(38px,6vw,54px);line-height:.95;color:var(--ink)}
+#cartao p{margin:0}label{display:grid;gap:5px}
+.fila{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#cores{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+#peles{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}#peles button{padding:0;min-height:36px;border-radius:14px;box-shadow:none}#peles button[aria-pressed=true]{outline:4px solid var(--ink);outline-offset:2px}
+#cores button{padding:0;min-height:44px;border-radius:14px;box-shadow:none}#cores button[aria-pressed=true]{outline:4px solid var(--ink);outline-offset:2px}
+#chapeu{flex:1;display:flex;align-items:center;justify-content:space-between;gap:8px}#chapeu span{font-size:18px;text-align:center;flex:1}
+#mapas{display:grid;grid-template-columns:1fr 1fr;gap:10px}#mapas button{display:grid;grid-template-columns:62px 1fr;column-gap:8px;padding:6px 8px;text-align:left;font-size:16px;line-height:1.1;box-shadow:none}#mapas button:active{transform:none}#mapas canvas{width:62px;grid-row:span 2;align-self:center;border-radius:8px;background:#5b4a86}#mapas b{align-self:end;font-weight:400}#mapas small{font:700 13px Nunito,sans-serif}#mapas button[aria-pressed=true]{background:var(--ama);outline:4px solid var(--ink);outline-offset:1px}#mapas button:disabled{opacity:.45;cursor:default}
+#jogar{background:var(--lar);font-size:30px;min-height:64px;width:100%}#jogar:hover{background:var(--ama)}
+#rede{display:grid;gap:8px;border-top:3px dashed #1b123040;padding-top:12px}#estado{display:flex;gap:8px;align-items:center}
+#estado::before{content:"";flex:none;width:14px;height:14px;border-radius:50%;border:3px solid var(--ink);background:var(--cor,#bbb)}
+#codigo{text-transform:uppercase;width:130px;flex:1}
+#ajuda{position:fixed;right:clamp(16px,4vw,48px);bottom:24px;background:var(--pap);border:4px solid var(--ink);border-radius:22px;padding:12px 18px;display:grid;grid-template-columns:auto auto;gap:3px 14px;font-size:15px}
+#ajuda b{font-family:"Lilita One";font-weight:400}
+@media(max-width:900px),(max-height:620px){#ajuda{display:none}}
+#sozinho{background:var(--ama);border:3px solid var(--ink);border-radius:14px;padding:10px 14px}
+/* jogo */
+#online{position:absolute;left:24px;top:182px;font:900 15px Nunito,sans-serif;text-shadow:0 1.5px 0 var(--ink),1.5px 0 0 var(--ink),-1.5px 0 0 var(--ink),0 -1.5px 0 var(--ink)}
+/* escolha de armas */
+#escolha,#criar{position:fixed;inset:0;z-index:5;display:grid;place-items:center;overflow:auto;padding:16px;background:#1b1230b8}
+#escolha>div,#criar>div{background:var(--pap);border:4px solid var(--ink);border-radius:28px;padding:18px 22px 22px;width:min(980px,100%);display:grid;gap:12px;box-shadow:0 8px 0 var(--ink)}
+#escolha h2,#criar h2{margin:0;font-size:clamp(28px,4vw,38px);line-height:1}#escolha p{margin:0}
+#cartas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+#cartas button{position:relative;display:grid;gap:4px;padding:8px 12px 10px;text-align:left;box-shadow:none;border-radius:18px;background:#fff}#cartas button:active{transform:none}
+#cartas button[aria-pressed=true]{background:var(--ama);outline:3px solid var(--ink)}#cartas canvas{width:100%;border-radius:10px;display:block}#cartas b{font-weight:400;font-size:19px;line-height:1.1}
+.notas{display:grid;grid-template-columns:auto 1fr;gap:1px 8px;align-items:center;font:700 13px Nunito,sans-serif}.notas i{height:8px;border-radius:5px;border:2px solid var(--ink);background:linear-gradient(90deg,var(--lar) var(--n),#fff var(--n))}
+.vez{position:absolute;right:8px;top:8px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:#fff;font-size:20px}.vez:empty{display:none}
+#criar>div{width:min(520px,100%)}#modos{display:grid;grid-template-columns:1fr 1fr;gap:10px}#modos button{display:grid;box-shadow:none;padding:8px;line-height:1.15;text-align:center}#modos b{font-weight:400}#modos small{font:700 13px Nunito,sans-serif}#modos button[aria-pressed=true]{background:var(--ama);outline:4px solid var(--ink);outline-offset:1px}
+#bomba{position:absolute;left:50%;top:18px;translate:-50% 0;display:flex;gap:8px;align-items:stretch;text-align:center}#bomba>div{position:static;border:4px solid var(--ink);border-radius:16px;padding:4px 14px;display:grid;align-content:center;line-height:1.1}#bomba>.placa{min-width:230px}#bomba b{font:30px "Lilita One",sans-serif}#bomba small{font:700 14px Nunito,sans-serif}#bomba .lar{background:#ff8c2e}#bomba .ver{background:#1fb8a6}#btempo.pavio{color:#d0203a;font-size:46px;line-height:1}#btempo.fim,#alvo.fim svg,#alvo.fim b{animation:pulsa .5s infinite alternate}@keyframes pulsa{to{scale:1.14}}
+#alvo{position:absolute;left:0;top:0;display:grid;justify-items:center;color:#fff;font:19px/1.05 "Lilita One",sans-serif;text-shadow:0 2px 0 var(--ink),2px 0 0 var(--ink),-2px 0 0 var(--ink),0 -2px 0 var(--ink);white-space:nowrap}#alvo svg{width:54px;height:54px}#alvo small{font-size:15px}#alvo.leva svg{width:38px;height:38px}#alvo.leva{font-size:16px}#alvo.pavio b{font-size:36px}#alvo b{font-weight:400}#alvo.pavio b{color:#ff9aa6}
+#comigo{right:20px;bottom:206px;padding:6px 14px 6px 8px;display:flex;align-items:center;gap:8px;background:var(--ama);font:20px "Lilita One",sans-serif}#comigo svg{width:46px;height:46px}@media(prefers-reduced-motion:reduce){#btempo.fim,#alvo.fim svg,#alvo.fim b{animation:none}}
+#milho{left:276px;bottom:20px;padding:8px 14px;display:grid;gap:2px;font-size:14px}#milho .num{font-size:26px;line-height:1.1}#milho .num::before,#loja h2 span::before{content:"";display:inline-block;width:.62em;height:.8em;margin-right:.3em;border:3px solid var(--ink);border-radius:50% 50% 45% 45%;background:var(--ama);vertical-align:-.05em}
+#loja{left:50%;top:64%;translate:-50% -50%;padding:14px 18px 16px;width:min(760px,92vw);z-index:2;pointer-events:auto}#loja h2{margin:0;font-size:28px;display:flex;justify-content:space-between}#loja p{margin:0 0 10px}#itens{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#itens button{display:grid;grid-template-columns:20px 74px 1fr auto;gap:8px;align-items:center;text-align:left;padding:4px 10px;min-height:52px;box-shadow:none;font-size:17px;line-height:1.1}#itens button:active{transform:none}#itens kbd,#itens em{font:22px "Lilita One",sans-serif}#itens canvas{width:74px;border-radius:8px}#itens span{display:grid}#itens b{font-weight:400}#itens small{font:700 13px/1.2 Nunito,sans-serif}#itens .tem{background:#bdf0d0}#itens .caro,#itens .defesa{background:#e6decb;color:#1b1230a8}#itens .caro canvas,#itens .defesa canvas{opacity:.5}
+#prog{position:absolute;left:50%;top:62%;translate:-50% 0;width:260px;height:22px;border:4px solid var(--ink);border-radius:12px;background:#fff;overflow:hidden}#prog i{display:block;height:100%;background:var(--lar)}
+#criar #mapas button{grid-template-columns:1fr;justify-items:center;text-align:center;font-size:20px;gap:2px;padding:10px}#criar #mapas canvas{width:100%;grid-row:auto}
+.conta{display:grid;grid-template-columns:52px 1fr 52px;align-items:center;text-align:center;gap:8px}.conta b{font:22px "Lilita One",sans-serif}.conta button{font-size:28px;line-height:1;padding:0}button:disabled{opacity:.45;cursor:default}
+#niveis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#niveis button{box-shadow:none;padding:6px}#niveis button[aria-pressed=true]{background:var(--ama);outline:3px solid var(--ink)}
+#cartao h2{margin:4px 0 -4px;font-size:24px;line-height:1}#lista{display:grid;gap:8px;max-height:236px;overflow:auto;padding:0 0 4px}#lista p{border:3px dashed #1b123050;border-radius:14px;padding:12px 14px}
+.partida{display:grid;grid-template-columns:70px 1fr auto;gap:10px;align-items:center;text-align:left;padding:8px 10px;width:100%}.partida canvas{width:70px;border-radius:8px;background:#5b4a86}.partida b{font-weight:400;line-height:1.15}.partida span{display:grid}.partida small{font:700 13px/1.3 Nunito,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.partida em{font-style:normal;background:var(--lar);border:3px solid var(--ink);border-radius:12px;padding:6px 12px}
+#visual,#direta{display:grid;gap:8px}summary{cursor:pointer;min-height:28px}#visual>div{margin-top:9px}#armas{font-size:16px;box-shadow:none}#velha{background:var(--ama);border:3px solid var(--ink);border-radius:14px;padding:10px 14px}#pnome{margin:-8px 0 0}#cria{flex:1;background:var(--lar);font-size:24px;min-height:56px}
+#levar{flex:1;background:var(--lar);font-size:24px;min-height:56px}#levar:disabled{background:#d8d0c0;cursor:default}
+@media(max-width:760px){#cartas{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#luneta{position:absolute;inset:0;background:radial-gradient(circle at center,transparent 0 min(38vh,44vw),#0d0818 calc(min(38vh,44vw) + 2px))}
+#luneta::before,#luneta::after{content:"";position:absolute;background:#0d0818;left:50%;top:50%;translate:-50% -50%}#luneta::before{width:2px;height:76vh}#luneta::after{height:2px;width:76vh}
+#hud{position:fixed;inset:0;pointer-events:none}
+#mira{position:absolute;left:50%;top:50%;width:0;height:0}#mira i{position:absolute;background:#fff;border:1.5px solid var(--ink);border-radius:3px;width:6px;height:14px;left:-3px;top:calc(-14px - var(--a,7px))}
+#mira i:nth-child(2){transform:rotate(90deg)}#mira i:nth-child(3){transform:rotate(180deg)}#mira i:nth-child(4){transform:rotate(270deg)}#mira i{transform-origin:3px calc(14px + var(--a,7px))}
+#x{position:absolute;left:50%;top:50%;translate:-50% -50%;font:40px "Lilita One";color:#fff;-webkit-text-stroke:2px var(--ink);opacity:0}
+.placa{background:var(--pap);border:4px solid var(--ink);border-radius:20px;position:absolute}
+#vida{left:20px;bottom:20px;padding:8px 16px 12px;width:240px}#vida .num{font-size:34px;line-height:1.1}
+#barra{height:18px;border:3px solid var(--ink);border-radius:10px;background:#fff;overflow:hidden}#barra i{display:block;height:100%;background:var(--ok);transition:width .15s}
+#arma{right:20px;bottom:20px;padding:8px 16px 10px;text-align:right}#arma .num{font-size:40px;line-height:1.05}#arma .num small{font-size:20px;opacity:.6}
+#slots{display:flex;gap:6px;justify-content:flex-end;margin-top:4px}#slots i{font:16px "Lilita One";width:30px;height:28px;display:grid;place-items:center;border:3px solid var(--ink);border-radius:9px;background:#fff}#slots i.on{background:var(--c)}
+#mini{left:20px;top:20px;padding:0;background:#4b3f86f0;overflow:hidden;line-height:0}#mini canvas{width:188px}
+#sala{position:absolute;left:24px;top:154px;color:#fff;font:20px "Lilita One";text-shadow:0 2px 0 var(--ink),2px 0 0 var(--ink),-2px 0 0 var(--ink),0 -2px 0 var(--ink)}
+#rank{right:20px;top:20px;padding:8px 14px;min-width:170px}#rank div{display:flex;gap:8px;align-items:center;font-size:15px}#rank div span:nth-child(2){flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:130px}#rank .eu{color:#b83200}
+.cor{width:15px;height:15px;border-radius:50%;border:2.5px solid var(--ink);flex:none}
+#feed{position:absolute;right:20px;top:170px;display:grid;gap:6px;justify-items:end}#feed div{background:var(--ink);color:#fff;border-radius:12px;padding:4px 12px;font-size:15px}
+#aviso{position:absolute;left:50%;top:22%;translate:-50% 0;text-align:center;color:#fff;font:clamp(30px,5vw,54px)/1.05 "Lilita One";-webkit-text-stroke:8px var(--ink);paint-order:stroke fill;width:90%}#aviso small{display:block;font-size:.5em}
+#dica{position:absolute;left:50%;bottom:130px;translate:-50% 0;background:var(--ama);border:3px solid var(--ink);border-radius:14px;padding:6px 16px}
+#dor{position:absolute;inset:0;box-shadow:inset 0 0 140px 30px #ff2f4d;opacity:0}
+#clarao,#nafumaca{position:absolute;inset:0;opacity:0;background:#fffdf4}#clarao.suave{background:#3d3752}#nafumaca{background:#b5afc5}
+#pips{display:flex;gap:6px;justify-content:flex-end;margin-top:6px;font:15px "Lilita One",sans-serif}#pips i{font-style:normal}#pips span{border:3px solid var(--ink);border-radius:9px;background:#cfcadb;padding:2px 7px}#pips #pip1{background:#fff3b0}
+#fade{position:absolute;inset:0;background:var(--ink);opacity:0}
+.seta{position:absolute;left:50%;top:50%;width:0;height:0}.seta svg{position:absolute;left:-190px;top:-190px;width:380px;height:380px}.seta .b{fill:none;stroke:var(--ink);stroke-width:11;stroke-linejoin:round}.seta .v{fill:#ff3348;stroke:#fff;stroke-width:3;stroke-linejoin:round}
+.seta span{position:absolute;left:0;top:0;white-space:nowrap;color:#fff;font:17px "Lilita One",sans-serif;text-shadow:0 2px 0 var(--ink),2px 0 0 var(--ink),-2px 0 0 var(--ink),0 -2px 0 var(--ink)}
+#tabela{left:50%;top:50%;translate:-50% -50%;width:min(560px,92vw);padding:18px 22px}#tabela h2{margin:0 0 8px;font-size:32px}#tabela table{width:100%;border-collapse:collapse}#tabela td,#tabela th{padding:6px 8px;text-align:left;border-top:2px solid #1b123026}#tabela th{border:0}#tabela td:nth-child(n+3),#tabela th:nth-child(n+3){text-align:right}#tabela .eu{background:var(--ama)}#tabela{z-index:3}#tabela p{margin:-4px 0 8px;opacity:.75}#tabela .cor{display:block;width:16px;height:16px;box-sizing:border-box}#tabela td:first-child{width:24px}#tabela td small{margin-left:8px;opacity:.7}#tabela .fora td{opacity:.55}#tabela h3{margin:14px 0 8px;font-size:17px}#votos{display:grid;grid-template-columns:1fr 1fr;gap:10px}#votos div{display:grid;grid-template-columns:auto 72px 1fr;column-gap:10px;align-items:center;border:3px solid var(--ink);border-radius:14px;padding:8px 10px;background:#fff}#votos .vai{background:var(--ama)}#votos .meu{outline:4px solid var(--ink)}#votos kbd{grid-row:span 2;font:26px "Lilita One",sans-serif}#votos canvas{grid-row:span 2;width:72px;border-radius:8px;background:#5b4a86}#votos b{align-self:end;line-height:1.1}#votos small{align-self:start}#rank small{display:block;margin-top:5px;font-size:12px;opacity:.7}
+#grande{left:50%;top:50%;translate:-50% -50%;padding:14px;background:#4b3f86}#grande canvas{display:block;width:min(86vw,130vh);max-width:1000px}
+#pausa{position:fixed;inset:0;display:grid;place-items:center;background:#1b1230a0}#pausa{overflow:auto}#pausa>div{background:var(--pap);border:4px solid var(--ink);border-radius:28px;padding:22px 26px;display:grid;gap:12px;width:min(360px,92vw);box-shadow:0 8px 0 var(--ink)}#pausa h2{margin:0;font-size:36px}
+input[type=range]{padding:0;border:0;min-height:30px;background:none;accent-color:var(--lar)}
+@media(max-width:700px){#feed,#rank{display:none}#vida{width:170px}}
+</style></head><body>
+<canvas id="tela"></canvas>
+<div id="menu"><div id="cartao">
+  <h1>Nave Pipoca</h1>
+  <p id="velha" hidden>Saiu uma versão nova. <button id="recarrega" type="button" onclick="location.reload()">Recarregar</button></p>
+  <label>Seu nome <input id="nome" maxlength="14" autocomplete="off" spellcheck="false"></label>
+  <details id="visual"><summary>Mudar visual</summary>
+    <div id="cores" role="group" aria-label="Cor do boneco"></div>
+    <div id="peles" role="group" aria-label="Cor da pele"></div>
+    <div class="fila" id="chapeu"><button id="cha" aria-label="Cabelo anterior">‹</button><span id="chn"></span><button id="chp" aria-label="Próximo cabelo">›</button></div>
+  </details>
+  <button id="armas"></button>
+  <h2>Partidas abertas</h2>
+  <div id="lista" aria-live="polite"></div>
+  <button id="jogar">Criar partida</button>
+  <p id="toque" hidden>Este jogo precisa de teclado e mouse. Abra no computador para jogar.</p>
+  <div id="rede"><span id="estado">Procurando seus amigos…</span>
+    <p id="sozinho" hidden>Você está sozinho. Neste link, só joga junto quem entrou na conta Claude e foi convidado pelo dono do jogo. Sem conta, usem o link do site próprio.</p>
+    <div id="direta" hidden><button id="convite">Copiar link</button><details><summary>Grupo separado, com código</summary><div class="fila"><input id="codigo" maxlength="8" aria-label="Código do grupo" placeholder="Código"><button id="entrar">Ir</button></div></details></div>
+    <div class="fila"><claude-share></claude-share></div></div>
+</div></div>
+<div id="ajuda"><b>WASD</b><span>andar</span><b>Shift</b><span>correr</span><b>Ctrl</b><span>agachar</span><b>C</b><span>deslizar correndo</span><b>Espaço</b><span>pular</span><b>Mouse</b><span>mirar e atirar</span><b>Botão direito</b><span>aproximar a mira</span><b>1 a 3</b><span>trocar de arma</span><b>R</b><span>recarregar</span><b>E</b><span>duto, plantar, desarmar</span><b>B</b><span>loja, no modo Bomba</span><b>Q</b><span>smoke</span><b>F</b><span>bang</span><b>G</b><span>jogar a arma, no modo Bomba</span><b>T</b><span>dançar</span><b>Tab</b><span>kills e mortes</span><b>M</b><span>mapa</span></div>
+<div id="hud" hidden>
+  <div id="luneta" hidden></div><div id="nafumaca"></div><div id="clarao"></div><div id="dor"></div><div id="mira"><i></i><i></i><i></i><i></i></div><div id="x">✕</div><div id="setas"></div>
+  <div class="placa" id="mini"><canvas width="376" height="240"></canvas></div><div id="sala"></div><div id="online"></div>
+  <div id="bomba" hidden><div class="lar"><b id="bp0"></b><small id="bv0"></small></div><div class="placa"><b id="btempo"></b><small id="bsit"></small></div><div class="ver"><b id="bp1"></b><small id="bv1"></small></div></div><div id="alvo" hidden><svg viewBox="0 0 64 64" aria-hidden="true"><g stroke="#1b1230" stroke-width="3.5" stroke-linejoin="round"><g fill="#fff6dc"><circle cx="21" cy="20" r="8"/><circle cx="43" cy="20" r="8"/><circle cx="32" cy="14" r="9"/></g><path fill="#3b3650" d="M4 34h56v8H4z"/><path fill="#e0483f" d="M12 30h40l-3 26H15z"/><path fill="#cfd4e6" d="M9 24h46v8H9z"/><circle cx="32" cy="44" r="6" fill="#ffd23f"/></g></svg><b id="alvot"></b><small id="alvod"></small></div><div id="prog" hidden><i></i></div>
+  <div class="placa" id="rank"></div><div id="feed"></div>
+  <div class="placa" id="vida"><span class="num" id="hp">100</span><div id="barra"><i></i></div></div>
+  <div class="placa" id="milho" hidden><span class="num" id="gmilho"></span><span id="avental" hidden></span><span id="luva" hidden>Luva térmica</span></div>
+  <div class="placa" id="loja" hidden><h2>Loja<span id="lmilho"></span></h2><p>Aperte o número para comprar. B fecha.</p><div id="itens"></div></div>
+  <div class="placa" id="comigo" hidden><svg viewBox="0 0 64 64" aria-hidden="true"><g stroke="#1b1230" stroke-width="3.5" stroke-linejoin="round"><g fill="#fff6dc"><circle cx="21" cy="20" r="8"/><circle cx="43" cy="20" r="8"/><circle cx="32" cy="14" r="9"/></g><path fill="#3b3650" d="M4 34h56v8H4z"/><path fill="#e0483f" d="M12 30h40l-3 26H15z"/><path fill="#cfd4e6" d="M9 24h46v8H9z"/><circle cx="32" cy="44" r="6" fill="#ffd23f"/></g></svg><span>Você está com a bomba</span></div>
+  <div class="placa" id="arma"><span id="an"></span><div class="num" id="mun"></div><div id="slots"></div><div id="pips" hidden><span id="pip0"><b>Q</b><i></i></span><span id="pip1"><b>F</b><i></i></span></div></div>
+  <div id="dica" hidden></div><div id="aviso"></div><div id="fade"></div>
+  <div class="placa" id="tabela" hidden></div><div class="placa" id="grande" hidden><canvas width="1128" height="720"></canvas></div>
+</div>
+<div id="pausa" hidden><div><h2>Pausa</h2><p id="pnome"></p><button id="volta">Voltar ao jogo</button><label>Sensibilidade do mouse <input type="range" id="sens" min="0.3" max="2.5" step="0.1"></label><div class="conta"><button id="pmenos" aria-label="Remover um bot">−</button><b id="pbots"></b><button id="pmais" aria-label="Adicionar um bot">+</button></div><button id="nivel"></button><button id="trocamapa"></button><button id="trocatime" hidden></button><button id="trocar">Trocar armas</button><button id="cheia"></button><button id="suave"></button><button id="mudo">Som ligado</button><button id="sair">Sair da partida</button></div></div>
+<div id="criar" hidden><div><h2>Criar partida</h2><div id="modos" role="group" aria-label="Modo de jogo"></div><div id="mapas" role="group" aria-label="Mapa"></div><div class="conta"><button id="cmenos" aria-label="Menos um bot">−</button><b id="cbots"></b><button id="cmais" aria-label="Mais um bot">+</button></div><div id="niveis" role="group" aria-label="Dificuldade dos bots"></div><div class="fila"><button id="naocria">Voltar</button><button id="cria">Criar e entrar</button></div></div></div>
+<div id="escolha" hidden><div><h2>Escolha 3 armas</h2><p id="escnota"></p><div id="cartas"></div><div class="fila"><button id="desiste">Voltar</button><button id="levar"></button></div></div></div>
+<script type="module" src="jogo.js"></script>
+</body></html>

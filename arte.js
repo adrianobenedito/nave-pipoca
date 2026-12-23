@@ -1,0 +1,293 @@
+// Estilo visual: materiais toon com retícula de quadrinhos, contorno, bonecos e armas.
+import * as T from './vendor/three.module.min.js';
+import { RoundedBoxGeometry } from './vendor/RoundedBoxGeometry.js';
+
+export const TINTA = 0x1b1230;
+export const CORES = ['#ff4d4d', '#ff8c2e', '#ffd23f', '#5fd35f', '#1fb8a6', '#3f8cff', '#5566ff', '#b46bff', '#ff7ac8', '#f4f1ea', '#8a6248', '#3b3650'];
+export const CABELOS = ['Espetado', 'Moicano', 'Black power', 'Rabo de cavalo', 'Boné', 'Gorro'];
+
+// ---------- materiais ----------
+// Entre luz e sombra desenha pontinhos, como impressão de gibi.
+const RETICULA = `
+vec3 getGradientIrradiance( vec3 normal, vec3 lightDirection ) {
+  float d = dot( normal, lightDirection );
+  vec2 p = gl_FragCoord.xy / 6.5;
+  p = mat2( .707, -.707, .707, .707 ) * p;
+  float r = length( fract( p ) - .5 );
+  float faixa = smoothstep( -.15, .38, d );
+  float luz = d > .38 ? 1. : step( r, faixa * .72 );
+  return vec3( mix( .3, 1., luz ) );
+}`;
+function comReticula(m) {
+  m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <gradientmap_pars_fragment>', RETICULA); };
+  m.customProgramCacheKey = () => 'reticula';
+  return m;
+}
+export const toon = (cor, extra) => comReticula(new T.MeshToonMaterial({ color: cor, ...extra }));
+export const matVert = toon(0xffffff, { vertexColors: true });
+export const matBrilho = new T.MeshBasicMaterial({ vertexColors: true });
+// fundo > 0 afasta o contorno da câmera: some nas juntas e fica só na silhueta.
+export const contorno = (g = 1, fundo = 0) => new T.ShaderMaterial({
+  side: T.BackSide, uniforms: { g: { value: g }, fundo: { value: fundo }, cor: { value: new T.Color(TINTA) } },
+  vertexShader: `attribute vec3 nsuave; uniform float g, fundo;
+    void main(){ vec4 p = modelViewMatrix * vec4(position,1.); vec3 n = normalize(normalMatrix * nsuave);
+    p.xyz += n * clamp(-p.z * .0036, .007, .06) * g; p.xyz *= 1. + fundo / max(.1, -p.z); gl_Position = projectionMatrix * p; }`,
+  fragmentShader: `uniform vec3 cor; void main(){ gl_FragColor = vec4(cor,1.);
+  #include <colorspace_fragment>
+  }`
+});
+export const matContorno = contorno(1), matJunta = contorno(1, .2);
+
+// ---------- geometria ----------
+// Normais médias por posição, para o contorno não abrir nas quinas.
+export function suavizar(geo) {
+  const p = geo.attributes.position, n = geo.attributes.normal, m = new Map(), ks = [];
+  for (let i = 0; i < p.count; i++) {
+    const k = Math.round(p.getX(i) * 500) + ',' + Math.round(p.getY(i) * 500) + ',' + Math.round(p.getZ(i) * 500);
+    ks.push(k); let s = m.get(k); if (!s) m.set(k, s = { v: new T.Vector3(), l: [] });
+    const v = new T.Vector3().fromBufferAttribute(n, i);
+    if (!s.l.some(o => o.dot(v) > .98)) { s.l.push(v); s.v.add(v); }
+  }
+  const a = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) { const v = m.get(ks[i]).v; if (v.lengthSq() < 1e-6) v.fromBufferAttribute(n, i); v.normalize().toArray(a, i * 3); }
+  geo.setAttribute('nsuave', new T.BufferAttribute(a, 3)); return geo;
+}
+// Junta várias peças coloridas numa malha só.
+export class Pecas {
+  constructor() { this.l = []; }
+  add(geo, cor, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) {
+    let g = geo.index ? geo.toNonIndexed() : geo.clone();
+    g.applyMatrix4(new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz)), new T.Vector3(sx, sy, sz)));
+    suavizar(g); this.l.push([g, new T.Color(cor)]); return this;
+  }
+  geo() {
+    let n = 0; for (const [g] of this.l) n += g.attributes.position.count;
+    const o = new T.BufferGeometry(), arr = { position: 0, normal: 0, nsuave: 0, color: 0 };
+    for (const k in arr) arr[k] = new Float32Array(n * 3);
+    let i = 0;
+    for (const [g, c] of this.l) {
+      for (const k of ['position', 'normal', 'nsuave']) arr[k].set(g.attributes[k].array, i * 3);
+      const q = g.attributes.position.count;
+      for (let j = i; j < i + q; j++) { arr.color[j * 3] = c.r; arr.color[j * 3 + 1] = c.g; arr.color[j * 3 + 2] = c.b; }
+      i += q;
+    }
+    for (const k in arr) o.setAttribute(k, new T.BufferAttribute(arr[k], 3));
+    return o;
+  }
+  malha(mat = matVert, borda = matContorno) {
+    const g = this.geo(), m = new T.Mesh(g, mat);
+    if (borda) m.add(new T.Mesh(g, borda));
+    return m;
+  }
+}
+export const caixa = (w, h, d, r = Math.min(w, h, d) * .22) => new RoundedBoxGeometry(w, h, d, 2, r);
+export const bola = (r, s = 18) => new T.SphereGeometry(r, s, Math.ceil(s * .7));
+export const tubo = (r, h, r2 = r, s = 16) => new T.CylinderGeometry(r2, r, h, s);
+export const rosca = (r, t, s = 20) => new T.TorusGeometry(r, t, 8, s);
+
+function peca(geo, mat, x = 0, y = 0, z = 0, borda = true) {
+  geo = geo.index ? geo.toNonIndexed() : geo; suavizar(geo);
+  const m = new T.Mesh(geo, mat); m.position.set(x, y, z);
+  if (borda) m.add(new T.Mesh(geo, borda === true ? matContorno : borda));
+  return m;
+}
+
+// ---------- armas (apontam para -Z; peças móveis em userData.p) ----------
+// alc(d): quanto do dano sobra na distância d. mao/maoD: onde as mãos seguram. vz: distância da câmera. decai: velocidade da animação do tiro.
+export const ARMAS = [
+  { nome: 'Pistola', dano: 26, cad: .2, pente: 12, rec: 1.2, esp: .008, som: 'pistola', cor: '#ffd23f', cabeca: 1.7, recuo: .55, fala: 'PÁ!', decai: 6, boca: -.3, luz: .17, mao: [-.045, -.07, -.03], maoD: -.01, braco: .36, vz: -.62, capsula: true, nota: [2, 3, 3] },
+  { nome: 'Fuzil', dano: 11, cad: .095, pente: 30, rec: 1.7, auto: true, esp: .024, som: 'fuzil', cor: '#ff9d3c', cabeca: 1.5, recuo: .3, fala: 'RATATÁ!', decai: 9, boca: -.76, luz: .2, mao: [0, -.035, -.33], maoD: .075, braco: .25, vz: -.66, capsula: true, alc: d => 1.2 - d / 60, min: .6, nota: [2, 4, 4] },
+  { nome: 'Escopeta', dano: 10, cad: .85, pente: 5, rec: 1.9, esp: .075, balas: 9, som: 'bum', cor: '#ff6b4a', cabeca: 1.3, recuo: 1.4, fala: 'BUM!', decai: 1.6, boca: -.72, luz: .27, mao: [0, -.065, -.36], maoD: .1, braco: .25, vz: -.66, alc: d => 1.25 - d / 22, min: .3, nota: [5, 1, 1] },
+  { nome: 'Lança-granadas', dano: 72, cad: .95, pente: 4, rec: 2.1, esp: 0, proj: true, som: 'tum', cor: '#a6d84a', cabeca: 1, recuo: 1.1, fala: 'TUM!', decai: 2.4, boca: -.65, luz: .18, mao: [0, -.085, -.36], maoD: .09, braco: .25, vz: -.68, nota: [4, 1, 3] },
+  { nome: 'Sniper', dano: 90, cad: 1.35, pente: 5, rec: 2.3, esp: .06, luneta: true, som: 'sniper', cor: '#6fd0ff', cabeca: 2, recuo: 1.8, fala: 'PEI!', decai: .95, boca: -.98, luz: .24, mao: [0, -.045, -.34], maoD: .1, braco: .24, vz: -.7, capsula: true, nota: [5, 1, 5] },
+  { nome: 'Faca', dano: 55, cad: .42, pente: Infinity, rec: 0, esp: 0, faca: true, som: 'faca', cor: '#a9bcff', cabeca: 1, recuo: 0, fala: 'ZÁS!', decai: 3.4, boca: -.3, luz: .2, mao: [-.3, -.1, .1], maoD: .05, braco: .38, vz: -.55, nota: [4, 3, 0] },
+  { nome: 'Submetralhadora', dano: 8, cad: .064, pente: 35, rec: 1.4, auto: true, esp: .036, som: 'sub', cor: '#ff7ac8', cabeca: 1.4, recuo: .2, fala: 'TRRRÁ!', decai: 12, boca: -.44, luz: .16, mao: [0, -.05, -.25], maoD: .065, braco: .28, vz: -.62, capsula: true, alc: d => 1.2 - d / 34, min: .45, nota: [1, 5, 2] },
+  { nome: 'Revólver', dano: 48, cad: .52, pente: 6, rec: 1.9, esp: .006, som: 'revolver', cor: '#ffb03a', cabeca: 2.1, recuo: 1.1, fala: 'BANG!', decai: 3, boca: -.42, luz: .22, mao: [-.045, -.07, -.01], maoD: .01, braco: .36, vz: -.64, nota: [4, 2, 4] }
+];
+const ACO = '#4d5164', ESC = '#2b2d3a', CLARO = '#8d93a8', MAD = '#b06a35', MAD2 = '#8a4f27', OLIVA = '#6f7d45', LATAO = '#e8b53a';
+function estrela(cor, r) { // clarão de gibi na boca do cano
+  const f = (a, b) => { const s = new T.Shape(); for (let i = 0; i < 16; i++) { const q = i * Math.PI / 8, d = i % 2 ? b : a * (i % 4 ? .72 : 1); s[i ? 'lineTo' : 'moveTo'](Math.cos(q) * d, Math.sin(q) * d); } return new T.ShapeGeometry(s); };
+  const g = new T.Group(); [[TINTA, 1.16, 1.3, 0], [cor, 1, 1, .004], ['#fffbe0', .55, .6, .008]].forEach(([c, a, b, z]) => { const m = new T.Mesh(f(r * a, r * .42 * b), new T.MeshBasicMaterial({ color: c, side: T.DoubleSide })); m.position.z = z; g.add(m); if (z) { const v = m.clone(); v.position.z = -z; g.add(v); } }); g.visible = false; return g; // colorido dos dois lados
+}
+export function fazArma(i) {
+  const H = Math.PI / 2, P = () => new Pecas(), g = new T.Group(), p = {}, poe = (k, pc, x = 0, y = 0, z = 0) => { const m = pc.malha(); m.position.set(x, y, z); m.userData.o = m.position.clone(); if (k) p[k] = m; g.add(m); return m; };
+  const gatilho = (q, y, z) => q.add(rosca(.036, .009, 14), ESC, 0, y, z, 0, H).add(caixa(.014, .045, .014, .004), CLARO, 0, y + .008, z + .008, .25);
+  if (i === 0) {
+    const c = P().add(caixa(.062, .05, .27, .012), ESC, 0, -.005, -.12).add(caixa(.058, .17, .085, .018), ESC, 0, -.095, -.015, -.2).add(caixa(.064, .11, .05, .01), '#3c3f50', 0, -.095, -.013, -.2); gatilho(c, -.045, -.095); poe('', c);
+    poe('ferrolho', P().add(caixa(.066, .062, .3, .012), ACO, 0, 0, 0).add(caixa(.014, .02, .02, .004), '#ffffff', 0, .038, -.13).add(caixa(.04, .02, .018, .004), ESC, 0, .038, .125).add(tubo(.02, .03), ESC, 0, .002, -.155, H).add(caixa(.07, .04, .012, .003), CLARO, 0, 0, .09).add(caixa(.07, .04, .012, .003), CLARO, 0, 0, .115), 0, .05, -.12);
+    poe('carr', P().add(caixa(.044, .16, .06, .01), CLARO, 0, 0, 0, -.2).add(caixa(.062, .022, .088, .008), ESC, 0, -.085, .016, -.2), 0, -.105, -.012);
+  } else if (i === 1) {
+    const c = P().add(caixa(.07, .1, .34, .015), ACO, 0, .02, -.04).add(caixa(.06, .035, .3, .012), ESC, 0, .082, -.05).add(tubo(.017, .34), ESC, 0, .035, -.52, H).add(tubo(.023, .06), ESC, 0, .035, -.7, H).add(caixa(.075, .075, .24, .022), MAD, 0, .03, -.32).add(caixa(.055, .028, .2, .01), MAD2, 0, .083, -.32)
+      .add(caixa(.02, .075, .02, .005), ESC, 0, .085, -.6).add(caixa(.045, .04, .02, .005), ESC, 0, .115, -.02).add(caixa(.05, .14, .06, .015), MAD2, 0, -.085, .07, -.3).add(caixa(.055, .1, .24, .03), MAD, 0, -.02, .24, .14).add(caixa(.062, .13, .025, .01), ESC, 0, -.04, .365, .14); gatilho(c, -.05, .005); poe('', c);
+    poe('ferrolho', P().add(caixa(.05, .018, .03, .006), CLARO, 0, 0, 0), .045, .055, -.06);
+    poe('carr', P().add(caixa(.046, .11, .085, .012), ESC, 0, -.04, 0, .12).add(caixa(.046, .1, .083, .012), ESC, 0, -.125, -.022, .38).add(caixa(.05, .02, .09, .006), CLARO, 0, -.175, -.042, .38), 0, -.03, -.13);
+  } else if (i === 2) {
+    const c = P().add(caixa(.072, .1, .26, .018), ACO, 0, .015, -.02).add(tubo(.027, .56), ESC, 0, .042, -.42, H).add(tubo(.024, .46), ACO, 0, -.012, -.37, H).add(tubo(.03, .03), ESC, 0, -.012, -.6, H).add(bola(.012, 8), '#ffd23f', 0, .078, -.68).add(caixa(.05, .1, .09, .02), MAD2, 0, -.06, .11, .5).add(caixa(.055, .1, .26, .03), MAD, 0, -.045, .24, .2).add(caixa(.062, .125, .026, .01), ESC, 0, -.075, .365, .2).add(caixa(.02, .035, .09, .005), LATAO, .036, .02, -.03); gatilho(c, -.05, .03); poe('', c);
+    poe('bomba', P().add(caixa(.082, .072, .19, .02), MAD, 0, 0, 0).add(caixa(.086, .076, .014, .004), MAD2, 0, 0, -.045).add(caixa(.086, .076, .014, .004), MAD2, 0, 0, 0).add(caixa(.086, .076, .014, .004), MAD2, 0, 0, .045), 0, -.012, -.36);
+    const s = poe('cart', P().add(tubo(.02, .07), '#ff4d4d', 0, 0, 0, H).add(tubo(.021, .02), LATAO, 0, 0, .04, H), 0, -.06, -.06); s.visible = false;
+  } else if (i === 4) {
+    const c = P().add(caixa(.062, .075, .34, .018), OLIVA, 0, 0, -.04).add(caixa(.055, .06, .3, .02), OLIVA, 0, -.005, -.33).add(tubo(.019, .6), ESC, 0, .042, -.6, H).add(tubo(.028, .09), ACO, 0, .042, -.92, H).add(caixa(.05, .05, .3, .012), ACO, 0, .045, -.06)
+      .add(tubo(.028, .3), ESC, 0, .135, -.08, H).add(tubo(.046, .11, .034), ESC, 0, .135, -.26, -H).add(tubo(.04, .09, .032), ESC, 0, .135, .1, H).add(tubo(.036, .012), '#6fd0ff', 0, .135, -.318, H).add(tubo(.031, .012), '#6fd0ff', 0, .135, .148, H).add(tubo(.016, .04), CLARO, 0, .172, -.08).add(caixa(.024, .06, .03, .006), ESC, 0, .09, -.17).add(caixa(.024, .06, .03, .006), ESC, 0, .09, .02)
+      .add(caixa(.05, .12, .06, .018), OLIVA, 0, -.075, .1, -.35).add(caixa(.055, .1, .27, .03), OLIVA, 0, -.035, .27, .1).add(caixa(.05, .035, .15, .014), MAD2, 0, .03, .25).add(caixa(.062, .13, .026, .01), ESC, 0, -.05, .41, .1); for (const l of [-1, 1]) c.add(tubo(.009, .2), ESC, l * .05, -.1, -.45, .2, 0, l * .45); gatilho(c, -.05, .03); poe('', c);
+    poe('ferrolho', P().add(tubo(.014, .1), CLARO, 0, 0, 0, H).add(tubo(.009, .07), CLARO, .035, -.012, .02, 0, 0, H - .35).add(bola(.02, 10), ESC, .072, -.026, .02), .02, .05, .06);
+    poe('carr', P().add(caixa(.045, .09, .1, .012), ESC, 0, -.03, 0), 0, -.04, -.12);
+  } else if (i === 5) {
+    const f = new T.Shape([[0, -.032], [.2, -.034], [.27, -.012], [.31, .03], [.2, .034], [.18, .026], [0, .026]].map(a => new T.Vector2(...a)));
+    poe('', P().add(new T.ExtrudeGeometry(f, { depth: .01, bevelEnabled: true, bevelSize: .004, bevelThickness: .004, bevelSegments: 1 }), '#cfd6e8', -.005, .02, -.05, 0, H).add(caixa(.02, .012, .16, .004), CLARO, 0, .02, -.14).add(caixa(.035, .1, .025, .008), ESC, 0, .015, -.04).add(caixa(.036, .052, .15, .016), MAD, 0, .01, .045).add(caixa(.038, .056, .014, .004), MAD2, 0, .01, .02).add(caixa(.038, .056, .014, .004), MAD2, 0, .01, .06).add(caixa(.042, .062, .025, .01), LATAO, 0, .01, .125));
+  } else if (i === 6) {
+    const c = P().add(caixa(.066, .1, .3, .018), ESC, 0, .02, -.06).add(tubo(.032, .15), ACO, 0, .035, -.27, H).add(tubo(.018, .08), ESC, 0, .035, -.38, H).add(caixa(.05, .14, .065, .016), ESC, 0, -.09, .045, -.2).add(caixa(.052, .06, .07, .012), ACO, 0, -.045, -.16).add(caixa(.02, .035, .02, .005), CLARO, 0, .085, -.19).add(caixa(.04, .03, .02, .005), CLARO, 0, .085, .06).add(tubo(.01, .2), CLARO, 0, .045, .18, H).add(caixa(.03, .12, .02, .006), CLARO, 0, 0, .28); gatilho(c, -.05, -.02); poe('', c);
+    poe('ferrolho', P().add(caixa(.03, .02, .035, .006), LATAO), .04, .045, -.1); poe('carr', P().add(caixa(.036, .22, .05, .01), ACO, 0, -.07, 0).add(caixa(.042, .02, .056, .006), CLARO, 0, -.185, 0), 0, -.06, -.16);
+  } else if (i === 7) {
+    const c = P().add(caixa(.04, .1, .16, .014), CLARO, 0, .02, -.04).add(tubo(.022, .24), CLARO, 0, .045, -.27, H).add(caixa(.018, .025, .24, .005), CLARO, 0, .075, -.26).add(caixa(.026, .03, .19, .01), CLARO, 0, .012, -.24).add(caixa(.01, .03, .03, .003), '#ff4d4d', 0, .098, -.36).add(caixa(.046, .16, .075, .024), MAD, 0, -.085, .045, -.35).add(bola(.013, 8), LATAO, .024, -.08, .045); gatilho(c, -.04, -.02); poe('', c);
+    poe('cao', P().add(caixa(.016, .05, .022, .005), ESC, 0, .012, 0, .4), 0, .075, .035);
+    const t = P().add(tubo(.052, .1, .052, 18), ACO, 0, 0, 0, H); for (let k = 0; k < 6; k++) t.add(tubo(.013, .106), LATAO, Math.cos(k * 1.047) * .034, Math.sin(k * 1.047) * .034, 0, H); poe('tambor', t, 0, .025, -.07);
+  } else {
+    const c = P().add(caixa(.075, .07, .3, .015), OLIVA, 0, .1, -.06).add(tubo(.05, .43), ESC, 0, .045, -.375, H).add(tubo(.06, .05), ACO, 0, .045, -.6, H).add(caixa(.05, .13, .06, .015), ESC, 0, -.085, .09, -.3).add(caixa(.05, .1, .05, .015), ESC, 0, -.045, -.36, .1).add(caixa(.055, .085, .22, .025), OLIVA, 0, 0, .23, .1).add(caixa(.062, .12, .026, .01), ESC, 0, -.015, .345, .1).add(caixa(.075, .1, .05, .01), OLIVA, 0, .03, .1).add(caixa(.03, .07, .025, .005), ESC, 0, .165, -.12).add(caixa(.03, .05, .02, .005), ESC, 0, .15, .05); gatilho(c, -.04, .035); poe('', c);
+    const t = P().add(tubo(.105, .17, .105, 20), ACO, 0, 0, 0, H).add(rosca(.105, .012), ESC, 0, 0, -.08).add(rosca(.105, .012), ESC, 0, 0, .08); for (let k = 0; k < 6; k++) t.add(tubo(.026, .19), k % 2 ? LATAO : '#c9d86a', Math.cos(k * 1.047) * .066, Math.sin(k * 1.047) * .066, 0, H); poe('tambor', t, 0, .025, -.1);
+  }
+  const b = ARMAS[i].boca;
+  if (i === 5) { p.clarao = new T.Group(); for (const [c, a, z] of [[TINTA, .1, 0], ['#ffffff', .07, .004]]) { const m = new T.Mesh(new T.RingGeometry(.36 - a, .36, 20, 1, .2, 1.9), new T.MeshBasicMaterial({ color: c, side: T.DoubleSide })); m.position.y = z; m.rotation.x = -H; p.clarao.add(m); if (z) { const v = m.clone(); v.position.y = -z; p.clarao.add(v); } } p.clarao.visible = false; }
+  else { p.clarao = estrela(ARMAS[i].cor, ARMAS[i].luz); p.clarao.position.set(0, i ? .038 : .05, b); } g.add(p.clarao);
+  g.userData.p = p; g.userData.boca = new T.Vector3(0, .04, b); g.userData.n = i; return g;
+}
+// tiro: 1 no disparo e cai a 0. rec: 0..1 durante a recarga, -1 fora dela. Devolve onde a mão esquerda deve ir.
+const rampa = (x, a, b) => Math.max(0, Math.min(1, (x - a) / (b - a)));
+export function animaArma(g, tiro, rec, mao) {
+  const { p, n } = g.userData, vai = rec < 0 ? 0 : rampa(rec, .12, .3) - rampa(rec, .5, .68), puxa = rec < 0 ? 0 : rampa(rec, .76, .84) - rampa(rec, .88, .95);
+  const giraF = n === 4 ? Math.max(puxa, Math.sin(Math.PI * rampa(1 - tiro, .3, .8))) : Math.max(tiro > .25 ? tiro : 0, puxa);
+  if (p.ferrolho) { p.ferrolho.position.z = p.ferrolho.userData.o.z + giraF * (n ? .1 : .085); if (n === 4) p.ferrolho.rotation.z = Math.min(1, giraF * 2) * 1.1; }
+  if (p.cao) p.cao.rotation.x = tiro > .8 ? -.5 : Math.sin(Math.PI * rampa(1 - tiro, .3, 1)) * .5;
+  if (p.carr) { p.carr.position.copy(p.carr.userData.o); p.carr.position.y -= vai * .42; p.carr.position.x -= vai * .05; p.carr.rotation.z = -vai * .5; p.carr.visible = vai < .98; }
+  const bomba = rec >= 0 ? puxa : Math.sin(Math.PI * rampa(1 - tiro, .3, .95)); if (p.bomba) p.bomba.position.z = p.bomba.userData.o.z + bomba * .13;
+  if (p.cart) { const c = rec < 0 ? 0 : rampa(rec, .1, .72) * 3 % 1; p.cart.visible = rec > .1 && rec < .72; p.cart.position.set(0, -.2 + c * .15, -.08); }
+  if (p.tambor) { p.tambor.rotation.z = -Math.floor(tiro * 0 + (g.userData.giro || 0)) * 1.047 - (tiro > 0 ? (1 - tiro) * 1.047 : 0) + (rec >= 0 ? -rampa(rec, .15, .85) * Math.PI * 4 : 0); p.tambor.position.x = p.tambor.userData.o.x - vai * (n === 7 ? .07 : .12); }
+  if (n === 5) { p.clarao.visible = tiro > .5 && tiro < .95; p.clarao.rotation.y = (tiro - .7) * 3; } else p.clarao.visible = tiro > (n === 4 ? .93 : n === 2 ? .85 : .72); if (n !== 5 && p.clarao.visible) { p.clarao.rotation.z = Math.floor(tiro * 40) * 1.3; p.clarao.scale.setScalar(.6 + tiro * .6); }
+  if (mao) {
+    mao.set(...ARMAS[n].mao); if (n === 2) mao.z += bomba * .13;
+    if (rec >= 0 && n !== 5) { const k = n === 2 ? rampa(rec, .02, .1) - rampa(rec, .72, .78) : rampa(rec, .02, .12) - rampa(rec, .68, .76); const q = n === 2 ? [0, p.cart.position.y - .03, -.08] : p.tambor ? [-.16 - vai * .08, 0, -.1] : [-.02, p.carr.position.y - .1, p.carr.position.z]; mao.x += (q[0] - mao.x) * k; mao.y += (q[1] - mao.y) * k; mao.z += (q[2] - mao.z) * k; }
+  }
+}
+
+// ---------- cabelos ----------
+const CAB = ['#5a2f1c', '#ff5ca8', '#2a1c22', '#e0893a', '#6b3f22', '#f2cf6b'];
+function fazCabelo(i, corRoupa) { // cabeça centrada em 0, raio .34, rosto em -Z
+  const p = new Pecas(), c = CAB[i], cone = (r, h, x, y, z, rx, rz) => p.add(new T.ConeGeometry(r, h, 8), c, x, y, z, rx, 0, rz), calota = (cor, r = .352, a = 1.35, rx = .32) => p.add(new T.SphereGeometry(r, 22, 10, 0, Math.PI * 2, 0, a), cor, 0, .012, .012, rx);
+  if (i === 0) { p.add(bola(.358, 24), c, 0, .1, .072, 0, 0, 0, 1.02, .84, .93); for (const [x, y, z, r] of [[-.2, .27, -.18, .12], [-.06, .32, -.22, .14], [.09, .32, -.21, .14], [.22, .24, -.16, .11], [0, .41, -.01, .145], [-.16, .36, .03, .135], [.16, .38, .03, .135], [-.05, .34, .2, .13], [.12, .3, .22, .12]]) cone(r, .26, x, y, z, z * 1.4, -.5 - x * .8); }
+  if (i === 1) { calota('#5a3550', .346); for (let k = 0; k < 6; k++) { const a = -1 + k * .42; cone(.085, .34 - Math.abs(k - 2) * .03, 0, Math.cos(a) * .44, Math.sin(a) * .44, a, 0); } }
+  if (i === 2) { calota(c, .355, 1.4, .4); for (let k = 0; k < 30; k++) { const y = 1 - k / 30 * 1.25, r = Math.sqrt(1 - y * y), a = k * 2.4, x = Math.cos(a) * r, z = Math.sin(a) * r; if (z < -.45 && y < .62) continue; p.add(bola(.14, 9), c, x * .37, y * .38 + .06, z * .37 + .03); } }
+  if (i === 3) { calota(c, .355, 1.42, .38); p.add(bola(.15, 14), c, .13, .22, -.21, 0, 0, -.5, 1.25, .7, .7).add(bola(.12, 14), c, -.14, .24, -.2, 0, 0, .4, 1.1, .7, .7).add(rosca(.06, .025), '#ffd23f', 0, .16, .37, .5).add(bola(.11, 14), c, 0, .1, .47, .5, 0, 0, 1, 1.3, 1).add(new T.ConeGeometry(.1, .36, 10), c, 0, -.12, .5, Math.PI + .15); }
+  if (i === 4) { calota(c, .35, 1.75, .5); p.add(new T.SphereGeometry(.366, 22, 10, 0, Math.PI * 2, 0, 1.25), corRoupa, 0, .035, 0, .06).add(tubo(.24, .03, .24, 22), corRoupa, 0, .15, -.27, .16, 0, 0, 1, 1, .95).add(bola(.03), '#fff6e6', 0, .405, 0).add(caixa(.12, .09, .02, .008), '#fff6e6', 0, .26, -.262, -.75); }
+  if (i === 5) { calota(c, .35, 1.8, .5); p.add(new T.SphereGeometry(.375, 22, 12, 0, Math.PI * 2, 0, 1.3), corRoupa, 0, .03, .01, .2, 0, 0, 1, 1.1, 1).add(rosca(.345, .055, 26), '#fff6e6', 0, .14, -.01, Math.PI / 2 + .2).add(bola(.09), '#fff6e6', 0, .47, .08); for (const s of [-1, 1]) p.add(bola(.09), c, s * .3, -.08, .06, 0, 0, 0, .6, 1.6, .9); }
+  return p.malha();
+}
+
+// ---------- boneco ----------
+export const PELES = ['#ffd9b8', '#f2b184', '#cf8f5e', '#9a6038', '#6b4128'];
+const escurece = (c, f) => new T.Color(c).multiplyScalar(f), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
+const gTronco = suavizar(new T.LatheGeometry([[0, 0], [.17, 0], [.215, .03], [.225, .1], [.205, .24], [.175, .34], [.11, .4], [0, .41]].map(a => new T.Vector2(...a)), 22).toNonIndexed());
+const osso = (a, b) => suavizar(new T.CylinderGeometry(b, a, 1, 14, 1, true).toNonIndexed()); // a = começo, b = fim
+const gBraco = [osso(.088, .072), osso(.072, .062), bola(.09, 14)], gJunta = bola(.0725, 14), gPerna = [osso(.108, .088), osso(.088, .078), bola(.11, 14)], gJoelho = bola(.0885, 14);
+const olhoB = new T.MeshBasicMaterial({ color: '#fff' }), olhoP = new T.MeshBasicMaterial({ color: TINTA }), brilho = new T.MeshBasicMaterial({ color: '#fff' });
+const eixoY = V(0, 1, 0), t1 = V(), t2 = V(), t3 = V(), mE = V();
+class Membro { // dois ossos com cotovelo/joelho resolvido por IK
+  constructor(pai, geo, junta, mat, L) { this.L = L; [this.a, this.b, this.j, this.o] = [geo[0], geo[1], junta, geo[2]].map(g => peca(g, mat, 0, 0, 0, matJunta)); pai.add(this.a, this.b, this.j, this.o); }
+  osso(m, a, b) { t3.subVectors(b, a); const l = t3.length() || .001; m.position.copy(a).addScaledVector(t3, .5); m.scale.set(1, l, 1); m.quaternion.setFromUnitVectors(eixoY, t3.divideScalar(l)); }
+  liga(a, b, dobra) { t1.subVectors(b, a); let d = t1.length(); const m = this.L * 2; t1.divideScalar(d || 1); const h = d < m ? Math.sqrt(this.L * this.L - d * d / 4) : 0; t2.copy(dobra).addScaledVector(t1, -dobra.dot(t1)).normalize(); this.j.position.copy(a).addScaledVector(t1, d / 2).addScaledVector(t2, h); this.o.position.copy(a); this.osso(this.a, a, this.j.position); this.osso(this.b, this.j.position, b); }
+}
+const dobraJ = V(0, 0, -1), dobraD = V(.8, -.8, .2), dobraE = V(-.8, -.8, .2);
+
+export class Boneco {
+  constructor(cor, visual = 0) {
+    this.raiz = new T.Group(); this.eixo = new T.Group(); this.raiz.add(this.eixo);
+    this.mCor = toon(cor); this.mCor2 = toon(escurece(cor, .6)); this.mPele = toon(PELES[0]); this.mMasc = toon('#2f3142', { side: T.DoubleSide }); this.mCalca = toon('#3f4f7d'); this.mTenis = toon('#fff6e6'); this.mSob = toon('#4a2c1c');
+    const cp = this.corpo = new T.Group(); cp.position.y = .4; this.eixo.add(cp);
+    // moletom: tronco, barra, capuz e cordões
+    const t = new T.Mesh(gTronco, this.mCor); t.add(new T.Mesh(gTronco, matJunta)); cp.add(t);
+    cp.add(peca(tubo(.085, .16), this.mPele, 0, .42, 0, matJunta)); // pescoço
+    const quadril = peca(bola(.19, 18), this.mCalca, 0, .01, 0, matJunta); quadril.scale.set(1.02, .62, .9); cp.add(quadril);
+    const barra = peca(rosca(.205, .032, 24), this.mCor2, 0, .025, 0, matJunta); barra.rotation.x = Math.PI / 2; cp.add(barra);
+    const capuz = peca(rosca(.155, .062, 20), this.mCor2, 0, .375, .045, matJunta); capuz.rotation.x = Math.PI / 2 + .35; cp.add(capuz); const cap2 = peca(bola(.15, 16), this.mCor2, 0, .31, .19, matJunta); cap2.scale.set(1, 1, .6); cp.add(cap2);
+    for (const s of [-1, 1]) { const c = peca(tubo(.011, .13, .011, 8), this.mTenis, s * .055, .275, -.185); c.rotation.x = .25; cp.add(c); }
+    // cabeça
+    const cb = this.cabeca = new T.Group(); cb.position.y = .68; cp.add(cb);
+    const rosto = peca(bola(.34, 28), this.mPele); rosto.scale.set(1.02, .97, .97); cb.add(rosto);
+    for (const s of [-1, 1]) { const o = peca(bola(.075, 12), this.mPele, s * .345, -.015, .02); o.scale.set(.6, 1, .8); cb.add(o); }
+    // máscara de pano: cobre nariz e boca, com pregas e elástico
+    const masc = r => new T.SphereGeometry(r, 24, 12, Math.PI * 1.5 - 1.12, 2.24, Math.PI * .505, .95), mk = peca(masc(.362), this.mMasc); mk.scale.set(1.02, .97, 1.02); cb.add(mk);
+    this.mBorda = toon(cor); const borda = peca(new T.TorusGeometry(.362, .012, 6, 26, 2.24), this.mBorda, 0, -.006, 0, false); borda.rotation.set(Math.PI / 2, 0, -Math.PI / 2 - 1.12); borda.scale.set(1.02, 1.02, 1); cb.add(borda);
+    for (let i = -2; i <= 2; i++) { const x = i * .046, y = -.16, g = new T.Mesh(new T.CapsuleGeometry(.0095, .045, 4, 8), brilho); g.position.set(x, y, -Math.sqrt(.372 * .372 - x * x - y * y)); g.rotation.x = -.45; cb.add(g); } // costura
+    cb.add(peca(bola(.055, 12), this.mMasc, 0, -.07, .35)); this.pontas = [-1, 1].map(s => { const g = new T.Group(); g.position.set(s * .03, -.08, .37); g.rotation.z = s * .35; const c = peca(new T.ConeGeometry(.055, .23, 10), this.mMasc, 0, -.1, 0); c.scale.z = .4; g.add(c); cb.add(g); return g; });
+    const nariz = peca(bola(.05, 12), this.mMasc, 0, -.055, -.362, false); nariz.scale.set(1, .9, .7); cb.add(nariz);
+    for (const s of [-1, 1]) { const e = new T.Mesh(new T.TorusGeometry(.07, .009, 5, 14, Math.PI * 1.2), this.mMasc); e.position.set(s * .345, -.05, -.01); e.rotation.y = Math.PI / 2; cb.add(e); }
+    // olhos e sobrancelhas
+    this.olhos = [-1, 1].map(s => {
+      const o = new T.Group(); o.position.set(s * .125, .075, -.3); o.rotation.y = -s * .3;
+      const b = peca(bola(.082, 16), olhoB); b.scale.set(.9, 1.18, .45); o.add(b);
+      const p = new T.Mesh(bola(.046, 12), olhoP); p.scale.set(.95, 1.2, .5); p.position.set(-s * .012, -.004, -.024); o.add(p);
+      const l = new T.Mesh(bola(.016, 8), brilho); l.position.set(.016, .026, -.05); o.add(l); cb.add(o); return o;
+    });
+    this.sobr = [-1, 1].map(s => { const b = peca(caixa(.13, .032, .03, .012), this.mSob, s * .125, .2, -.315); cb.add(b); return b; });
+    // braços, mãos, pernas e tênis
+    this.bD = new Membro(this.eixo, gBraco, gJunta, this.mCor, .2); this.bE = new Membro(this.eixo, gBraco, gJunta, this.mCor, .2);
+    this.maoD = peca(bola(.07, 14), this.mPele, 0, 0, 0, matJunta); this.maoE = peca(bola(.07, 14), this.mPele, 0, 0, 0, matJunta); this.eixo.add(this.maoD, this.maoE);
+    this.pn = [0, 1].map(() => new Membro(this.eixo, gPerna, gJoelho, this.mCalca, .185));
+    const gt = new Pecas().add(bola(.105, 16), '#ffffff', 0, -.012, -.05, 0, 0, 0, 1, .36, 1.42), gg = gt.geo();
+    this.pes = [0, 1].map(() => { const g = new T.Group(), m = new T.Mesh(gg, matVert); m.add(new T.Mesh(gg, matJunta)); g.add(m); const f = peca(bola(.1, 16), this.mCor, 0, .034, -.04, matJunta); f.scale.set(.93, .72, 1.34); g.add(f); this.eixo.add(g); return g; });
+    this.arma = null; this.nArma = -1; this.fase = Math.random() * 6; this.quadro = -1; this.amassa = 0; this.noAr = false; this.pisca = Math.random() * 3; this.acum = 0; this.hx = 0;
+    this.setCor(cor); this.setVisual(visual);
+  }
+  setCor(cor) { this.cor = cor; this.mCor.color.set(cor); this.mCor2.color.copy(escurece(cor, .6)); this.mBorda.color.set(cor); this.mCalca.color.set(['#5566ff', '#3b3650'].includes(cor) ? '#8f8a80' : '#3b4266'); if (this.visual !== undefined) this.setVisual(this.visual); }
+  setVisual(v) { // cabelo + 6 * pele
+    this.visual = v; if (this.cabelo) { this.cabeca.remove(this.cabelo); this.cabelo.geometry.dispose(); } this.cabelo = fazCabelo(v % 6, this.cor); this.cabeca.add(this.cabelo); this.mPele.color.set(PELES[Math.floor(v / 6) % 5]); this.mSob.color.set(v % 6 === 1 ? '#5a3550' : CAB[v % 6]).multiplyScalar(.75);
+  }
+  setArma(i) { if (i === this.nArma) return; if (this.arma) this.eixo.remove(this.arma); this.nArma = i; this.arma = i < 0 ? null : fazArma(i); if (this.arma) this.eixo.add(this.arma); }
+  // área de acerto: cápsulas presas ao corpo na pose que está na tela, com ~4 cm de folga. [x, y, z, x, y, z, raio, é cabeça]
+  partes() {
+    if (this.alvos) return this.alvos; this.eixo.updateMatrix(); this.corpo.updateMatrix(); this.cabeca.updateMatrix();
+    const l = [], E = this.eixo.matrix, c = v => v.applyMatrix4(this.corpo.matrix), cb = v => c(v.applyMatrix4(this.cabeca.matrix)), poe = (a, b, r, cab = false) => { a = a.clone().applyMatrix4(E); b = b.clone().applyMatrix4(E); l.push([a.x, a.y, a.z, b.x, b.y, b.z, r, cab]); };
+    poe(cb(V(0, 0, 0)), cb(V(0, .13, .02)), .4, true); poe(c(V(0, .02, 0)), c(V(0, .33, 0)), .35);
+    for (const [m, mao] of [[this.bD, this.maoD], [this.bE, this.maoE]]) { poe(m.o.position, m.j.position, .125); poe(m.j.position, mao.position, .115); }
+    this.pn.forEach((m, i) => { const p = this.pes[i].position; poe(m.o.position, m.j.position, .15); poe(m.j.position, p, .13); poe(V(p.x, p.y + .02, p.z + .04), V(p.x, p.y + .02, p.z - .12), .13); });
+    const q = c(V(0, .02, 0)), a = this.pes[0].position, b = this.pes[1].position; poe(q, V((a.x + b.x) / 2, .2, (a.z + b.z) / 2), .35); // vão entre as pernas
+    return this.alvos = l;
+  }
+  // s: {vel, frente, lado, chao, mira, danca, tiro(0..1), dor(0..1), rec(-1 ou 0..1)}
+  anima(dt, t, s) {
+    this.fase += dt * s.vel * 1.95; this.acum += dt;
+    if (!s.chao) this.noAr = true; else if (this.noAr) { this.noAr = false; this.amassa = 1; }
+    // pose "em dois": só 12 desenhos por segundo, como animação feita à mão
+    const q = Math.floor(t * 12); if (q === this.quadro) return; this.quadro = q; this.alvos = null;
+    const d = Math.min(this.acum, .2); this.acum = 0; this.amassa = Math.max(0, this.amassa - d * 5);
+    const a = Math.min(1, s.vel / 5), f = this.fase, sen = Math.sin(f), cos = Math.cos(f), dir = s.frente < -.3 ? -1 : 1, c = this.corpo, e = this.eixo, m = s.mira, resp = Math.sin(t * 2.6) * (1 - a);
+    let sy = 1 + resp * .018 + Math.abs(cos) * .05 * a - this.amassa * .2 + s.dor * .1, y = Math.abs(cos) * .06 * a - this.amassa * .12 - .015; if (!s.chao) { sy = 1.08; y = .03; }
+    e.rotation.set(0, 0, 0); c.rotation.set(-.2 * a * s.frente - s.tiro * -.08, -.22 + sen * .1 * a, -.14 * a * s.lado); this.cabeca.rotation.set(m * .5 + .14 * a * s.frente, .22 - sen * .08 * a, resp * .02);
+    if (s.corre) { c.rotation.x = -.36; this.cabeca.rotation.x = m * .5 + .28; }
+    const desl = s.desliza && !s.danca; if (desl) { sy = 1; y = -.2; c.rotation.set(.62, -.2, 0); this.cabeca.rotation.set(m * .5 - .5, .2, 0); e.rotation.z = Math.sin(t * 24) * .02; }
+    const aga = s.agacha && !s.danca && !desl && s.chao; if (aga) { sy = .96 + resp * .012; y = -.19 + Math.abs(cos) * .025 * a; c.rotation.x = -.3; this.cabeca.rotation.x = m * .5 + .26; }
+    const oD = V(.165, .3, 0), oE = V(-.165, .3, 0), pe = [V(), V()], g = this.arma;
+    if (s.danca) {
+      const b = t * 7.2, k = Math.floor(t * 1.8) % 4, h = Math.abs(Math.sin(b)), u = k % 2; y = -.06 + h * .1; sy = .94 + h * .12; e.rotation.y = k === 3 ? t * 9 : Math.sin(b / 2) * .4; c.rotation.set(0, Math.sin(b / 2) * .3, Math.sin(b / 2) * .16); this.cabeca.rotation.set(Math.sin(b) * .12, 0, -Math.sin(b / 2) * .28);
+      this.maoD.position.set(.36, .78 + (u ? .5 : -.08) + Math.sin(b) * .12, -.12 - (u ? 0 : .18)); this.maoE.position.set(-.36, .78 + (u ? -.08 : .5) - Math.sin(b) * .12, -.12 - (u ? .18 : 0)); if (g) g.visible = false;
+      this.pes.forEach((p, i) => { const l = i ? 1 : -1; p.position.set(l * .17, .045 + Math.max(0, Math.sin(b / 2) * l) * .2, -.02); p.rotation.set(0, -l * .4, 0); });
+    } else {
+      this.pes.forEach((p, i) => {
+        const l = i ? 1 : -1, r = f + (i ? Math.PI : 0); if (desl) { p.position.set(l * .13, i ? .07 : .06, i ? -.5 : -.22); p.rotation.set(i ? .75 : .1, l * -.15, 0); return; } if (!s.chao) { p.position.set(l * .11, .16 + (i ? .1 : 0), i ? -.16 : .14); p.rotation.set(i ? .3 : -.7, 0, 0); return; }
+        const pr = (Math.abs(s.lado) > .7 ? .25 : 1) * (s.corre ? 1.3 : 1); p.position.set(l * .11 + Math.sin(r) * .2 * a * s.lado, .045 + Math.max(0, Math.cos(r)) * .2 * a, (i ? .05 : -.05) * (1 - a) - Math.sin(r) * .32 * a * pr * dir); p.rotation.set(-Math.max(-.3, Math.cos(r)) * .7 * a * dir, l * -.2 * (1 - a), 0);
+        if (aga) { p.position.x = l * .15 + Math.sin(r) * .12 * a * s.lado; p.position.y = .045 + Math.max(0, Math.cos(r)) * .09 * a + (i ? 0 : .05 * (1 - a)); p.position.z = (i ? -.17 : .15) * (1 - a) - Math.sin(r) * .2 * a * dir; if (!i) p.rotation.x = -.5 * (1 - a) + p.rotation.x * a; }
+      });
+      if (g) { // arma na altura do ombro; as duas mãos seguem as peças dela
+        g.visible = true; const ch = Math.cos(m), sh = Math.sin(m), A = ARMAS[this.nArma], pist = A.braco > .3, golpe = A.faca ? Math.sin(Math.PI * Math.min(1, (1 - s.tiro) * 1.5)) * (s.tiro > 0 ? 1 : 0) : 0, L = A.braco - (A.faca ? -golpe * .16 : s.tiro > .5 ? s.tiro * .09 : 0), py = (desl ? .58 : s.corre ? .6 : aga ? .7 : .715) + y + resp * .008, baixa = s.corre && !desl && s.tiro < .1 && s.rec < 0, x = A.faca ? .24 - golpe * .34 : pist ? .09 : .13;
+        g.position.set(x, py + sh * L, -.06 - ch * L); g.rotation.set(m + (A.faca ? .5 - golpe * .5 : s.tiro > .5 ? s.tiro * .2 : 0) + (s.rec >= 0 ? .25 : 0), A.faca ? golpe * 1.1 - .3 : pist ? .02 : .05, s.rec >= 0 ? .35 * Math.sin(Math.min(1, s.rec) * Math.PI) : 0); g.scale.setScalar(1.12); animaArma(g, s.tiro, s.rec, mE); if (desl) g.position.z += .16; if (baixa) { g.position.z += .02; g.position.x += sen * .04; g.rotation.x -= .35; g.rotation.y += .75; } g.updateMatrix();
+        this.maoD.position.set(.012, -.08, A.maoD).applyMatrix4(g.matrix); if (A.faca) this.maoE.position.set(-.27, .5 + y + Math.abs(cos) * .06 * a, -.14 + sen * .2 * a); else this.maoE.position.copy(mE).applyMatrix4(g.matrix);
+      }
+    }
+    const sx = 1 / Math.sqrt(sy); c.scale.set(sx, sy, sx); c.position.set(0, .4 + y, desl ? .12 : 0); c.updateMatrix(); oD.applyMatrix4(c.matrix); oE.applyMatrix4(c.matrix); this.bD.liga(oD, this.maoD.position, dobraD); this.bE.liga(oE, this.maoE.position, dobraE);
+    this.pn.forEach((p, i) => { const h = V((i ? 1 : -1) * .1, .03, 0).applyMatrix4(c.matrix), k = pe[i].copy(this.pes[i].position); k.y += .07; k.z += .01; p.liga(h, k, desl ? eixoY : dobraJ); });
+    // cabelo, nó da máscara e expressão
+    this.pontas.forEach((g, i) => { g.rotation.x = -(a * .8 + .25) + Math.sin(t * (3 + a * 10) + i) * .16; });
+    const alvo = -a * .1 + (s.chao ? 0 : .1) + sen * a * .05; this.hx += (alvo - this.hx) * .5; this.cabelo.rotation.x = this.hx * .5; this.cabelo.scale.y = 1 + Math.abs(cos) * .06 * a + (s.chao ? 0 : .08);
+    this.pisca -= d; if (this.pisca < 0) this.pisca = 1.5 + Math.random() * 3;
+    const ol = s.dor > .2 ? .3 : this.pisca < .12 ? .1 : s.danca ? .5 : 1; for (const o of this.olhos) o.scale.y = ol; this.sobr.forEach((b, i) => { const l = i ? 1 : -1, br = s.dor > .2 ? -1 : s.danca ? -.6 : .9; b.rotation.z = l * .22 * br; b.position.y = s.danca ? .225 : .2 - (br > 0 ? .012 : 0); });
+    const br = s.dor > .3 ? .5 : 0; this.mCor.emissive.setRGB(br, br, br); this.mPele.emissive.setRGB(br * .6, br * .3, br * .3);
+  }
+}
