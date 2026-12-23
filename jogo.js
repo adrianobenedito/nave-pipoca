@@ -7,7 +7,7 @@ import * as Mira from './mira.js';
 import { SemRede, SalaClaude, SalaMista } from './rede.js';
 
 const $ = i => document.getElementById(i), PI = Math.PI, rnd = (a, b) => a + Math.random() * (b - a), lim = (v, a, b) => Math.max(a, Math.min(b, v));
-const TESTE = location.hash === '#teste', META = 15, VOLTA = 3.2, MAXBOTS = 7, VERSAO = 15, RAIO = .4, ALT = 1.5, OLHO = 1.32, VEL = 6.8, LX = 47 * M.C, LZ = 30 * M.C; // LX, LZ: maior mapa que a rede aceita, em metros
+const TESTE = location.hash === '#teste', META = 15, VOLTA = 3.2, MAXBOTS = 7, VERSAO = 16, RAIO = .4, ALT = 1.5, OLHO = 1.32, VEL = 6.8, LX = 47 * M.C, LZ = 30 * M.C; // LX, LZ: maior mapa que a rede aceita, em metros
 const EU = Math.random().toString(36).slice(2, 9).padEnd(7, '0');
 const NOMES = ['Parafuso', 'Dona Fusível', 'Capitão Miojo', 'Tia Marte', 'Robô Zé', 'Pão de Queijo', 'Pixelino', 'Seu Cometa'];
 const guarda = (k, v) => { try { if (v === undefined) return localStorage.getItem('nave.' + k); localStorage.setItem('nave.' + k, v); } catch (e) { return null; } };
@@ -90,7 +90,7 @@ const ents = new Map(), eventos = [];
 const gSombra = new T.CircleGeometry(.4, 20).rotateX(-PI / 2), mSombra = new T.MeshBasicMaterial({ color: TINTA, transparent: true, opacity: .32, depthWrite: false });
 const ev = (...a) => { eventos.push({ t: performance.now(), e: [++seq, ...a] }); if (eventos.length > 22) cortaEv(eventos, x => x.e, 60); };
 // fila cheia: sai primeiro o que é só efeito de tiro; dano e morte ficam até o prazo
-function cortaEv(l, f, max = 0) { const i = l.findIndex(x => !'hxqduf'.includes(f(x)[1])); if (i >= 0) l.splice(i, 1); else if (l.length > max) l.shift(); }
+function cortaEv(l, f, max = 0) { const i = l.findIndex(x => !'hxqdufb'.includes(f(x)[1])); if (i >= 0) l.splice(i, 1); else if (l.length > max) l.shift(); }
 class Ent {
   constructor(id, meu, nome, cor, visual) {
     Object.assign(this, { kit: [1, 0, 5], id, meu, nome, cor, visual, x: 49, y: 0, z: 17, vx: 0, vy: 0, vz: 0, yaw: 0, pit: 0, hp: 100, w: 1, mun: ARMAS.map(a => a.pente), prox: 0, rec: 0, k: 0, d: 0, morto: 0, prot: 0, chao: true, danca: false, tiro: 0, dor: 0, levou: -99, atirou: -99, duto: 0, corre: false, desliza: false, agacha: false, deslAte: 0, deslPode: 0, po: 0, vel: 0, frente: 0, lado: 0, snaps: [], passo: 0, time: 0, corT: cor, usa: false, milho: 0, avental: 0, luva: false, pip: [0, 0], cego: 0, faca: 0, golpes: 1, exibe: 0 });
@@ -103,7 +103,7 @@ class Ent {
 }
 function nasce(e, quieto) {
   let m = null, mv = -1; for (let i = 0; i < 14; i++) { const p = modoB() ? lugarDaBase(e) : M.pontoSolto(); let d = 60; for (const o of ents.values()) if (o !== e && !o.morto) d = Math.min(d, Math.hypot(o.x - p.x, o.z - p.z)); if (d > mv) { mv = d; m = p; } }
-  Object.assign(e, { x: m.x, z: m.z, y: 0, vx: 0, vy: 0, vz: 0, corre: false, desliza: false, agacha: false, hp: 100, morto: 0, prot: modoB() ? 0 : relogio + 1.8, guarda: 0, rec: 0, mun: ARMAS.map(a => a.pente), danca: false, levou: -99, alvo: null, rota: null, cego: 0, men: null, usa: false }); if (!modoB()) e.pip = [1, 1];
+  Object.assign(e, { x: m.x, z: m.z, y: 0, vx: 0, vy: 0, vz: 0, corre: false, desliza: false, agacha: false, hp: 100, morto: 0, prot: modoB() ? 0 : relogio + 1.8, guarda: 0, rec: 0, mun: ARMAS.map(a => a.pente), danca: false, levou: -99, alvo: null, rota: null, cego: 0, men: null, usa: false }); if (!modoB()) e.pip = PIPS.map(() => 1);
   e.yaw = Math.atan2(e.x - M.W * M.C / 2, e.z - M.H * M.C / 2); e.pit = 0; if (!quieto) nuvem(e.x, .8, e.z, 14, ['#fff', CORES[corDe(e)]], 3, .13, .4, 0);
   if (e === eu) { Som.toca('nasce'); olhoY = 0; limpaSetas(); }
   if (e === eu) { if (!modoB()) e.kit = [...cfg.armas]; if (!e.kit.includes(e.w)) e.w = e.kit[0]; trocaVM(); }
@@ -245,13 +245,21 @@ function fere(e, dano, quem, w, cab, bomba, quando = performance.now()) {
   if (e.hp <= 0) { e.hp = 0; e.d++; ev('x', e.id, quem, w, cab ? 1 : 0, Math.round(quando)); e.marcas = null; if (modoB()) { const m = principal(e) ?? e.kit.find(i => i === 7); if (m !== undefined) solta(e, m, true); caemPips(e); } morre(e, quem, w, cab); }
 }
 function morre(e, quem, w, cab) {
-  const q = ents.get(quem); w = nu(w, 0, ARMAS.length - 1) | 0; e.morto = relogio || .001; e.danca = false; e.estourou = false; somEm('estouro', e.x, e.z);
+  const q = ents.get(quem); w = nu(w, 0, W_ARD) | 0; e.morto = relogio || .001; e.danca = false; e.estourou = false; somEm('estouro', e.x, e.z);
   if (q && q.meu && q !== e) { q.k++; if (modoB()) ganha(q, w === 5 ? 6 : 3); if (q === eu) { Som.toca('mata'); aviso(cab ? 'Na cabeça!' : ['Estourou!', 'Pipocou!', 'Tchauzinho!', 'Foi pro espaço!'][Math.floor(rnd(0, 4))], e.nome, 1.4, 'kill'); Hud.acerto(true); } }
   if (q && q === olhado && q !== e) { Som.toca('mata'); aviso(q.nome + (cab ? ' acertou na cabeça!' : ' estourou!'), e.nome, 1.4, 'kill'); }
   if (e === eu) aviso('Você estourou', q && q !== e ? 'Culpa de ' + q.nome : quem === '' ? 'Foi a bomba' : 'Culpa sua mesmo', modoB() ? 1.8 : VOLTA, 'caiu');
   Hud.morte({ q: quem === '' ? undefined : q || e, e, w, cab, eu, cor: corDe });
 }
-function explode(x, y, z) { nuvem(x, y, z, 24, ['#ffd23f', '#ff7a3c', '#ff4d4d', '#fff3c0'], 7, .24, .5, 2); nuvem(x, y + .3, z, 14, ['#6d6790', '#8f8aa8', '#4a4468'], 2.4, .32, 1.1, -1.5); fala('CABUM!', x, y + .7, z, '#ff9d3c', 1.05, .8); somEm('explosao', x, z, 1.2); }
+function explode(x, y, z, ardida) { if (ardida) nuvem(x, y + .2, z, 22, ['#ff3b2a', '#ff8a3c', '#ffd23f', '#3f9b3a'], 12, .17, .45, 4); nuvem(x, y, z, 24, ['#ffd23f', '#ff7a3c', '#ff4d4d', '#fff3c0'], 7, .24, .5, 2); nuvem(x, y + .3, z, 14, ['#6d6790', '#8f8aa8', '#4a4468'], 2.4, .32, 1.1, -1.5); fala('CABUM!', x, y + .7, z, '#ff9d3c', 1.05, .8); somEm('explosao', x, z, 1.2); }
+// Dano em volta de uma explosão: cheio no centro, cai com a distância, e parede entre 'de' e o corpo protege. Em quem jogou dói menos.
+function atinge(p, de, quem, dano, raio, w) {
+  for (const e of [...ents.values()]) {
+    if (e.morto) continue; const d = Math.hypot(e.x - p.x, e.y + .7 - p.y, e.z - p.z); if (d > raio || !M.ve(de, { x: e.x, y: e.y + .8, z: e.z })) continue; const f = lim(1.25 - d / raio, .2, 1);
+    if (e.meu) { e.vy = Math.max(e.vy, 0) + 7 * f; e.chao = false; e.vx += (e.x - p.x) * 3 * f; e.vz += (e.z - p.z) * 3 * f; }
+    acerta(e, dano * f * (e === quem ? .35 : quem.bot ? nivelDe(quem).dano : 1), quem, w, false);
+  }
+}
 function granadaTick(dt) {
   for (let i = granadas.length - 1; i >= 0; i--) {
     const g = granadas[i]; if (g.e.morto) { nuvem(g.p.x, g.p.y, g.p.z, 5, ['#b8b4cc', '#8f8aa8'], 1.5, .1, .4); cena.remove(g.m); granadas.splice(i, 1); continue; } g.t -= dt; const l = g.v.length() * dt; vA.copy(g.v).normalize(); const h = mira(g.e, g.p, vA, l + .15), bateu = h.t < l + .15;
@@ -260,14 +268,14 @@ function granadaTick(dt) {
     if (!bateu && g.t > 0) continue; cena.remove(g.m); granadas.splice(i, 1); if (!g.meu) continue;
     const p = g.p; explode(p.x, p.y, p.z); ev('b', +p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1));
     if (g.e.morto) continue; // quem já caiu não machuca ninguém, nem com a granada que deixou no ar
-    for (const e of [...ents.values()]) { if (e.morto) continue; const d = Math.hypot(e.x - p.x, e.y + .7 - p.y, e.z - p.z); if (d > 2.9 || !M.ve({ x: p.x - vA.x * .2, y: p.y + .1, z: p.z - vA.z * .2 }, { x: e.x, y: e.y + .8, z: e.z })) continue; const f = lim(1.25 - d / 2.9, .2, 1); if (e.meu) { e.vy = Math.max(e.vy, 0) + 7 * f; e.chao = false; e.vx += (e.x - p.x) * 3 * f; e.vz += (e.z - p.z) * 3 * f; } acerta(e, ARMAS[3].dano * f * (e === g.e ? .35 : g.e.bot ? nivelDe(g.e).dano : 1), g.e, 3, false); }
+    atinge(p, { x: p.x - vA.x * .2, y: p.y + .1, z: p.z - vA.z * .2 }, g.e, ARMAS[3].dano, 2.9, 3);
   }
 }
 
-// ---------- pipocas de jogar: a queimada solta fumaça, a relâmpago dá um clarão ----------
+// ---------- pipocas de jogar: a queimada solta fumaça, a relâmpago dá um clarão, a ardida explode ----------
 // Quem jogou simula e avisa onde abriu. A fumaça viaja no estado, para quem chega depois também ver a mesma; o clarão é um evento.
-const PIPS = [{ n: 'Pipoca queimada', t: 1.5, max: 1 }, { n: 'Pipoca relâmpago', t: 1.35, max: 2 }], T_FUM = 12, R_FUM = 3.1; let nPip = 0;
-const voando = [], fumacas = new Map(), livresF = [], gPip = [['#4a3428', '#2e2019', '#ff7a3c'], ['#fff6dc', '#ffe08a', '#8fe9ff']].map(([a, b, c]) => { const p = new Pecas(); for (let i = 0; i < 7; i++) p.add(bola(.075, 9), i % 3 ? a : b, Math.cos(i * 2.4) * .07, Math.sin(i * 1.7) * .06, Math.sin(i * 2.4) * .07); return p.add(bola(.05, 8), c, 0, .1, 0).geo(); });
+const PIPS = [{ n: 'Pipoca queimada', t: 1.5, max: 1 }, { n: 'Pipoca relâmpago', t: 1.35, max: 2 }, { n: 'Pipoca ardida', t: 1.6, max: 1 }], D_ARD = 80, R_ARD = 5, W_ARD = ARMAS.length, T_FUM = 12, R_FUM = 3.1; let nPip = 0;
+const voando = [], fumacas = new Map(), livresF = [], gPip = [['#4a3428', '#2e2019', '#ff7a3c'], ['#fff6dc', '#ffe08a', '#8fe9ff'], ['#e8432c', '#ff8a3c', '#3f9b3a']].map(([a, b, c], k) => { const p = new Pecas(); for (let i = 0; i < 7; i++) p.add(bola(.075, 9), i % 3 ? a : b, Math.cos(i * 2.4) * .07, Math.sin(i * 1.7) * .06, Math.sin(i * 2.4) * .07); if (k === 2) p.add(tubo(.02, .1), c, .02, .17, 0, .3, 0, -.4); return p.add(bola(.05, 8), c, 0, .1, 0).geo(); }); // a ardida tem cabinho de pimenta
 const gFum = (() => { const p = new Pecas().add(bola(2.5, 20), '#b5afc5', 0, 0, 0); for (let i = 0; i < 30; i++) { const y = 1 - (i + .5) / 15, q = Math.sqrt(1 - y * y), a = i * 2.4; p.add(bola(.85 + i % 4 * .12, 12), ['#cfcadb', '#b9b3c9', '#a79fbc'][i % 3], Math.cos(a) * q * 2.3, y * 2.1, Math.sin(a) * q * 2.3); } return p.geo(); })();
 function jogaPip(e, k) {
   if (e.morto || parada() || e.usa || relogio < e.prox || !e.pip[k] || relogio < (e.pipEm || 0)) return false; e.pip[k]--; menosAchada(e, k); e.pipEm = relogio + .5; e.prox = Math.max(e.prox, relogio + .4); e.rec = 0; e.danca = false; if (e === eu) { sobe = .7; zoom = false; }
@@ -277,11 +285,13 @@ function soltaPip(k, id, e, p, v, meu) { const m = comContorno(gPip[k]); m.scale
 function pipTick(dt) {
   for (let i = voando.length - 1; i >= 0; i--) {
     const g = voando[i], p = g.p, v = g.v; g.t -= dt; v.y -= 14 * dt;
+    if (g.k === 2 && (g.e.morto || ents.get(g.e.id) !== g.e)) { nuvem(p.x, p.y, p.z, 5, ['#b8b4cc', '#8f8aa8'], 1.5, .1, .4); tiraPip(i); continue; } // quem já caiu não machuca ninguém: a dele murcha
     for (const c of ['x', 'z']) { const s = Math.sign(v[c]) || 1, l = Math.abs(v[c] * dt); if (M.raio(p.x, p.y, p.z, c === 'x' ? s : 0, 0, c === 'z' ? s : 0, l + .14) < l + .13) { v[c] *= -.45; if (Math.abs(v[c]) > 1.5) somEm('chao', p.x, p.z, .6); } else p[c] += v[c] * dt; }
     p.y += v.y * dt; const h = M.alturaChao(p.x, p.z, p.y, .05) + .1; if (p.y < h) { if (v.y < -2.5) somEm('chao', p.x, p.z, .6); p.y = h; v.y *= -.38; v.x *= .72; v.z *= .72; }
-    g.m.position.copy(p); g.m.rotation.x += dt * v.length(); g.m.rotation.y += dt * 4; if (Math.random() < .4) particula(p.x, p.y, p.z, 0, .4, 0, .05, .35, g.k ? '#fff3b0' : '#8f8aa8', -1);
+    g.m.position.copy(p); g.m.rotation.x += dt * v.length(); g.m.rotation.y += dt * 4; if (Math.random() < .4) particula(p.x, p.y, p.z, 0, .4, 0, .05, .35, ['#8f8aa8', '#fff3b0', '#ff7a3c'][g.k], -1);
     if (g.t > (g.meu ? 0 : -1.5)) continue; tiraPip(i); if (!g.meu) continue; // os outros esperam o aviso de quem jogou
-    if (g.k) { ev('f', g.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), g.e.id, g.time); claraoEm(p.x, p.y, p.z, g.e.id, g.time); } else abreFumaca({ id: g.id, x: p.x, y: p.y, z: p.z, idade: 0 }, true);
+    if (g.k === 2) { explode(p.x, p.y, p.z, true); ev('b', +p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1), g.id); atinge(p, { x: p.x, y: p.y + .2, z: p.z }, g.e, D_ARD, R_ARD, W_ARD); }
+    else if (g.k) { ev('f', g.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), g.e.id, g.time); claraoEm(p.x, p.y, p.z, g.e.id, g.time); } else abreFumaca({ id: g.id, x: p.x, y: p.y, z: p.z, idade: 0 }, true);
   }
   for (const [id, f] of fumacas) {
     f.t += dt; const k = grauF(f); if (f.t > T_FUM) { f.m.visible = false; livresF.push(f.m); fumacas.delete(id); continue; }
@@ -341,7 +351,7 @@ function botTick(b, dt) {
 
 // ---------- bots insanos ----------
 // Jogam melhor, sem trapaça: só sabem o que viram (sem parede nem fumaça no meio), o que ouviram (com erro) e o que um parceiro avisou.
-// b.men guarda o que cada um tem na cabeça e recomeça a cada vida: sabe (último lugar de um inimigo), foge (abrigo), joga (smoke ou bang na mão).
+// b.men guarda o que cada um tem na cabeça e recomeça a cada vida: sabe (último lugar de um inimigo), foge (abrigo), joga (pipoca na mão).
 const IDEAL = [9, 13, 5, 10, 22, 1.5, 7, 11], rumo = (a, b) => Math.atan2(a.x - b.x, a.z - b.z), longe = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const nivelDe = e => NIVEIS[e.nv ?? conf.nivel];
 let tatica = { n: -1 };
@@ -423,6 +433,8 @@ function botInsano(b, dt) {
     if (m) { if (relogio > (b.troca || 0) || b.mun[b.w] <= 0) { b.troca = relogio + 1.5; trocaBot(b, armaBoa(b, d)); } }
     const mal = b.hp < 38 && !c.valente || b.rec || b.mun[b.w] <= 0; // machucado ou sem munição: sai da mira
     if (m && mal && d > 3.5 && !c.foge && relogio > (c.fugiu || 0)) { c.fugiu = relogio + 5; const p = abrigo(b, m); if (p) { c.foge = { ...p, ate: relogio + rnd(2.2, 3.6) }; b.rota = null; if (b.hp < 38 && b.pip[0]) preparaPip(b, 0, { x: b.x + (m.x - b.x) / d * 4, z: b.z + (m.z - b.z) / d * 4 }); } }
+    if (!m && s && !c.joga && b.pip[2] && relogio - s.t < 2.5 && d > 5.5 && d < 19 && relogio > (c.pip || 0) && !parada() && !b.rec) { // ardida onde o inimigo se escondeu, ou na quina ao lado dele
+      const q = M.ve(olho(b), { x: s.x, y: 1.6, z: s.z }) ? s : quina(b, s); if (q && longe(q, s) < 3.5 && longe(q, b) > 5 && preparaPip(b, 2, q)) { c.pip = relogio + 5; c.foge = null; } }
     if (!m && s && !c.joga && b.pip[1] && relogio - s.t < 3 && d > 6 && d < 24 && relogio > (c.pip || 0) && !parada() && !b.rec) { c.pip = relogio + 6; const q = quina(b, s); if (q && !doTime2(b).some(o => longe(o, q) < 3) && preparaPip(b, 1, q)) c.foge = null; } // bang na quina antes de aparecer
     if (!m && modoB() && b.pip[0] && !c.joga && !parada() && relogio > (c.pip || 0)) { const S = M.atual.sitios; let p = null;
       if (ataca(b) && pl.s === 0 && tatica.entra) { const l = S[plano], r = M.atual.bases[1], q = { x: (r[0] + r[2] / 2) * M.C, z: (r[1] + r[3] / 2) * M.C }, k = longe(l, q) || 1; if (longe(b, l) < 17) p = { x: l.x + (q.x - l.x) / k * (l.r + 1), z: l.z + (q.z - l.z) / k * (l.r + 1) }; }
@@ -453,7 +465,7 @@ function botInsano(b, dt) {
     if (b.mun[b.w] < ARMAS[b.w].pente * (novo ? .3 : .75)) recarrega(b);
   }
   if (c.foge) { if (!b.rota) b.rota = M.caminho(b.x, b.z, c.foge.x, c.foge.z); if (!segue()) { abaixa = true; if (!e && b.mun[b.w] < ARMAS[b.w].pente) recarrega(b); } if (relogio > c.foge.ate && !b.rec) { c.foge = null; b.rota = null; } }
-  if (c.joga) { const j = c.joga; ay = j.yaw; ap = j.pit; giro = N.giro; wx *= .3; wz *= .3; if (Math.abs(volta2(ay - b.yaw)) < .07 && Math.abs(ap - b.pit) < .07 && jogaPip(b, j.k)) { if (j.k) c.vira = { ate: relogio + 1.5, yaw: b.yaw + 2.4 }; c.joga = null; b.rota = null; } else if (relogio > j.ate) c.joga = null; }
+  if (c.joga) { const j = c.joga; ay = j.yaw; ap = j.pit; giro = N.giro; wx *= .3; wz *= .3; if (Math.abs(volta2(ay - b.yaw)) < .07 && Math.abs(ap - b.pit) < .07 && jogaPip(b, j.k)) { if (j.k === 1) c.vira = { ate: relogio + 1.5, yaw: b.yaw + 2.4 }; c.joga = null; b.rota = null; } else if (relogio > j.ate) c.joga = null; }
   else if (c.vira && relogio < c.vira.ate) { if (!e) { ay = c.vira.yaw; wx = wz = 0; corre = false; } } // de costas para a própria bang
   if (relogio > (b.confere || 0)) { b.confere = relogio + 1; if ((wx || wz) && !e && longe(b, { x: b.cx || 0, z: b.cz || 0 }) < .4) { b.rota = null; c.foge = null; } b.cx = b.x; b.cz = b.z; }
   b.yaw += lim(volta2(ay - b.yaw), -dt * giro, dt * giro); b.pit += (ap - b.pit) * Math.min(1, dt * 9); if (parada()) wx = wz = 0;
@@ -462,9 +474,9 @@ function botInsano(b, dt) {
 const doTime2 = b => modoB() ? doTime(b.time).filter(e => e !== b && !e.morto) : [];
 function compraInsano(b) { // guarda o milho quando não dá para se armar direito; na primeira rodada usa o que tem
   const ini = pl.n === 1 || pl.n === VIRA + 1, ult = pl.n === VIRA || Math.max(...pl.p) >= METAB - 1, tem = principal(b) !== undefined, m = b.milho;
-  if (ini) { if (Math.random() < .5) compra(b, 6); else { compra(b, 9); compra(b, 5); compra(b, 9); } return; }
+  if (ini) { const q = Math.random(); if (q < .45) compra(b, 6); else if (q < .7) { compra(b, 10); compra(b, 8); } else { compra(b, 9); compra(b, 5); compra(b, 9); } return; }
   if (!tem) { const l = m >= 44 && Math.random() < .25 ? 4 : m >= 34 ? 2 : m >= 25 && Math.random() < .5 ? 1 : ult || m >= 22 ? 0 : -1; if (l < 0) return; compra(b, l); }
-  compra(b, 6); if (!ataca(b) && ordemBot(b) % 2 === 0) compra(b, 7); compra(b, 9); compra(b, 8); if (b.milho > 30) compra(b, 9);
+  compra(b, 6); if (!ataca(b) && ordemBot(b) % 2 === 0) compra(b, 7); compra(b, 9); compra(b, 10); compra(b, 8); if (b.milho > 30) compra(b, 9);
 }
 
 // ---------- kits e dutos ----------
@@ -535,7 +547,7 @@ function recebe() {
       if (o && (o.nome !== nome || o.cor !== cor || o.visual !== ch)) { o.some(); o = null; } if (!o) o = new Ent(id, false, nome, cor, ch); poeTime(o, m[4] === 1 ? 1 : 0);
       const f = e[6] | 0, us = o.snaps[o.snaps.length - 1]; o.atraso = p.atraso; o.alvoAtraso = p.alvoAtraso; if (!us || quando > us.t) o.snaps.push({ f, t: quando, x: nu(e[1], 0, LX), y: nu(e[2], 0, 20), z: nu(e[3], 0, LZ), yaw: nu(e[4], -7, 7), pit: nu(e[5], -1.6, 1.6) }); if (o.snaps.length > 20) o.snaps.shift();
       o.usa = !!(f & 256); if (f & 8) o.rec ||= relogio + ARMAS[o.w].rec; else o.rec = 0; o.prot = f & 16 ? relogio + .3 : 0; if (f & 4) { o.morto ||= relogio; } else if (o.morto && relogio - o.morto > .5) { o.morto = 0; o.snaps.splice(0, o.snaps.length - 1); }
-      o.hp = nu(e[7], 0, 100); o.w = nu(e[8], 0, ARMAS.length - 1) | 0; o.k = nu(e[9], 0, 999) | 0; o.d = nu(e[10], 0, 999) | 0; o.milho = nu(e[11], 0, MILHO_MAX) | 0; o.luva = !!(f & 512); o.zoom = !!(f & 4096); o.faca = nu(m[10], 0, FACAS.length - 1) | 0; if (f & 8192) o.exibe ||= relogio; else o.exibe = 0; o.mun[o.w] = nu(m[5], 0, 99) | 0; o.avental = nu(m[6], 0, 100) | 0; o.pip = [nu(m[8], 0, 9) | 0, nu(m[9], 0, 9) | 0]; if (m[7]) o.kit = [...String(m[7])].map(Number).filter(i => ARMAS[i]).slice(0, 3);
+      o.hp = nu(e[7], 0, 100); o.w = nu(e[8], 0, ARMAS.length - 1) | 0; o.k = nu(e[9], 0, 999) | 0; o.d = nu(e[10], 0, 999) | 0; o.milho = nu(e[11], 0, MILHO_MAX) | 0; o.luva = !!(f & 512); o.zoom = !!(f & 4096); o.faca = nu(m[8 + PIPS.length], 0, FACAS.length - 1) | 0; if (f & 8192) o.exibe ||= relogio; else o.exibe = 0; o.mun[o.w] = nu(m[5], 0, 99) | 0; o.avental = nu(m[6], 0, 100) | 0; o.pip = PIPS.map((_, k) => nu(m[8 + k], 0, 9) | 0); if (m[7]) o.kit = [...String(m[7])].map(Number).filter(i => ARMAS[i]).slice(0, 3);
     }
     for (const e of [...ents.values()]) if (e.id.startsWith(s.i + '.') && !tem.has(e.id)) e.some();
     const v = (Array.isArray(s.v) ? s.v : []).slice(-60).filter(Array.isArray); if (p.seq < 0) p.seq = v.length ? v[v.length - 1][0] : 0; else { for (const x of v) if (x[0] > p.seq && x[1] === 'x' && String(x[2]).startsWith(s.i + '.')) anula(String(x[2]), nu(x[6], 0, 1e12)); for (const x of v) if (x[0] > p.seq) { p.seq = x[0]; evento(s.i, x); } }
@@ -554,19 +566,20 @@ function ritmo(p, s, ag, lento) {
   p.alvoAtraso = lim(p.cada + p.osc + 22, 90, 480); p.atraso ??= p.alvoAtraso; return tirado + p.base;
 }
 function tira(i) { for (const e of [...ents.values()]) if (e.id.startsWith(i + '.')) e.some(); }
+const qualPip = k => nu(k, 0, PIPS.length - 1) | 0;
 function evento(dono, x) {
   const n = i => nu(x[i], -100, 200), e = ents.get(dono + '.' + (x[2] | 0));
   if (x[1] === 's' && e && ARMAS[e.w].auto) { e.calor = Math.min(1, calor(e) + .13); e.quente = relogio; }
   if (x[1] === 's' && e) { const f = []; for (let i = 4; i + 2 < x.length && f.length < 3; i += 3) f.push(new T.Vector3(n(i), n(i + 1), n(i + 2))); clarao(e, nu(x[3], 0, ARMAS.length - 1) | 0, f); }
   if (x[1] === 'g' && e) { lanca(e, new T.Vector3(n(3), n(4), n(5)), new T.Vector3(n(6), n(7), n(8)), false); clarao(e, 3, []); }
-  if (x[1] === 'b') explode(n(2), n(3), n(4));
+  if (x[1] === 'b') { const i = x[5] ? voando.findIndex(g => g.id === x[5]) : -1; if (i >= 0) tiraPip(i); explode(n(2), n(3), n(4), !!x[5]); }
   if (x[1] === 'h' || x[1] === 'm') { const m = x[1] === 'm'; vistoDeFora(ents.get(String(x[2])), nu(x[3], 0, 200), String(x[4]), !!x[m ? 5 : 6]); }
   if (x[1] === 'h') { const t = ents.get(String(x[2])); if (t && t.meu) leva(t, { dano: nu(x[3], 0, 200), quem: String(x[4]), w: x[5] | 0, cab: !!x[6], bruto: nu(x[7], 0, 1e12), seq: x[0], dono }); }
   if (x[1] === 'x') { const t = ents.get(String(x[2])); if (t && !t.meu && t.id.startsWith(dono + '.')) morre(t, String(x[3]), x[4] | 0, !!x[5]); }
   if (x[1] === 'q' && String(x[3]).startsWith(dono + '.')) entrega(String(x[2]), String(x[3]));
   if (x[1] === 'd') { const t = ents.get(String(x[2])); if (t && t.meu && modoB()) recebeArma(t, nu(x[3], 0, ARMAS.length - 1) | 0, nu(x[4], 0, 99) | 0, x[5]); }
-  if (x[1] === 'u') { const t = ents.get(String(x[2])); if (t && t.meu && modoB()) recebePip(t, x[3] ? 1 : 0, x[4]); }
-  if (x[1] === 'l' && ents.get(String(x[4]))) soltaPip(x[2] ? 1 : 0, String(x[3]), ents.get(String(x[4])), new T.Vector3(n(5), n(6), n(7)), new T.Vector3(n(8), n(9), n(10)), false);
+  if (x[1] === 'u') { const t = ents.get(String(x[2])); if (t && t.meu && modoB()) recebePip(t, qualPip(x[3]), x[4]); }
+  if (x[1] === 'l' && ents.get(String(x[4]))) soltaPip(qualPip(x[2]), String(x[3]), ents.get(String(x[4])), new T.Vector3(n(5), n(6), n(7)), new T.Vector3(n(8), n(9), n(10)), false);
   if (x[1] === 'f') { const i = voando.findIndex(g => g.id === x[2]); if (i >= 0) tiraPip(i); claraoEm(n(3), n(4), n(5), String(x[6]), x[7]); }
   if (x[1] === 'p') pegaKit(x[2] | 0);
   if (x[1] === 'v') { nuvem(n(2), .3, n(3), 12, ['#cfd8ea', '#8fa0b8'], 3, .16, .5, 0); nuvem(n(4), .3, n(5), 12, ['#cfd8ea', '#8fa0b8'], 3, .16, .5, 0); somEm('duto', n(4), n(5)); }
@@ -695,7 +708,7 @@ const MILHO_INI = 14, MILHO_MAX = 90, AVENTAL = 50;
 const LOJA = [
   { w: 6, p: 12 }, { w: 2, p: 15 }, { w: 1, p: 24, nota: 'Um tiro na cabeça mata' }, { w: 3, p: 30 }, { w: 4, p: 34, nota: 'Um tiro no tronco ou na cabeça mata' }, { w: 7, p: 10, nota: 'Um tiro na cabeça mata' },
   { x: 'avental', n: 'Avental acolchoado', p: 10, nota: 'Segura metade do dano' }, { x: 'luva', n: 'Luva térmica', p: 6, nota: 'Desarma em ' + T_LUVA + ' s' },
-  { g: 0, n: PIPS[0].n, p: 6, nota: 'Smoke: joga com Q' }, { g: 1, n: PIPS[1].n, p: 4, nota: 'Bang: joga com F' }
+  { g: 0, n: PIPS[0].n, p: 6, nota: 'Smoke: joga com Q' }, { g: 1, n: PIPS[1].n, p: 4, nota: 'Bang: joga com F' }, { g: 2, n: PIPS[2].n, p: 8, nota: 'Granada: joga com X' }
 ];
 let loja = false, vendendo = false;
 const premio = t => t === pl.g ? 20 : 12 + Math.min(9, 3 * Math.max(0, pl.p[1 - t] - pl.p[t])); // quem está atrás no placar recebe uma ajuda
@@ -704,8 +717,8 @@ function equipa(e, zera) { // começo de rodada
   if (zera) e.milho = MILHO_INI + 8 * ((pl.n - 1) % VIRA); // quem chega no meio não começa tão atrás
   if (!e.kit.some(ehPistola)) e.kit.splice(-1, 0, 0);
   if (e.w === 5) e.w = e.kit[0];
-  if (zera || e.morto) { e.kit = [0, 5]; e.w = 0; e.avental = 0; e.luva = false; e.pip = [0, 0]; }
-  e.pipComp = [0, 0]; e.pipAch = [0, 0]; e.pediuPip = new Map(); e.novo = new Set();
+  if (zera || e.morto) { e.kit = [0, 5]; e.w = 0; e.avental = 0; e.luva = false; e.pip = PIPS.map(() => 0); }
+  e.pipComp = PIPS.map(() => 0); e.pipAch = PIPS.map(() => 0); e.pediuPip = new Map(); e.novo = new Set();
 }
 const naBase = e => { const q = M.atual.bases[ataca(e) ? 0 : 1], x = e.x / M.C, z = e.z / M.C; return x > q[0] && x < q[0] + q[2] && z > q[1] && z < q[1] + q[3]; };
 const podeComprar = e => modoB() && !!pl && !e.morto && (pl.f === 0 || (pl.f === 1 && pl.s === 0 && pl.t > T_ROD - 12 && naBase(e)));
@@ -767,20 +780,20 @@ function pegaArmas(e) { // passando por cima, pega sozinho se o lugar da arma es
   const i = armaPerto(e, 1.1); if (i && i.id !== e.evita && noLugar(e, i.w) === undefined) pede(e, i);
 }
 const paraTrocar = () => { if (!modoB() || !pl || pl.f === 3 || eu.morto || podeUsar(eu)) return null; const i = armaPerto(eu, 1.6); return i && !eu.kit.includes(i.w) ? i : null; };
-// Smoke e bang de quem cai: mesma regra de dono das armas, com a entrega pelo evento 'u'. Passando por cima, pega até o limite.
-let pipsChao = []; const COR_PIP = ['#cfcadb', '#ffe08a'];
-const lerPips = (l, i) => Array.isArray(l) ? l.slice(0, 24).filter(Array.isArray).map(p => ({ id: i + '-' + (p[0] | 0), k: p[1] ? 1 : 0, x: nu(p[2], 0, LX), y: nu(p[3], 0, 20), z: nu(p[4], 0, LZ), de: i + '.' + (p[5] | 0) })) : [];
+// Pipocas de jogar de quem cai: mesma regra de dono das armas, com a entrega pelo evento 'u'. Passando por cima, pega até o limite.
+let pipsChao = []; const COR_PIP = ['#cfcadb', '#ffe08a', '#ff7a4c'];
+const lerPips = (l, i) => Array.isArray(l) ? l.slice(0, 24).filter(Array.isArray).map(p => ({ id: i + '-' + (p[0] | 0), k: qualPip(p[1]), x: nu(p[2], 0, LX), y: nu(p[3], 0, 20), z: nu(p[4], 0, LZ), de: i + '.' + (p[5] | 0) })) : [];
 const todasPips = () => { const l = [...pipsChao]; for (const p of pares.values()) if (p.a && p.pips) l.push(...p.pips); return l; };
 const menosAchada = (e, k) => { if (e.pipAch) e.pipAch[k] = Math.min(e.pipAch[k], e.pip[k]); }; // a comprada sai primeiro, e a achada nunca é vendida pelo preço inteiro
 function caiPip(e, k, lado) { // em volta do corpo, sem atravessar parede
   const a = e.yaw + lado, s = -Math.sin(a), c = -Math.cos(a), d = Math.max(0, Math.min(.8, M.raio(e.x, e.y + .4, e.z, s, 0, c, 1.2) - .3)), x = e.x + s * d, z = e.z + c * d;
   pipsChao.push({ id: EU + '-' + ++nSolta, k, x, y: M.alturaChao(x, z, e.y + .3, .1), z, de: e.id }); if (pipsChao.length > 24) pipsChao.shift();
 }
-function caemPips(e) { let n = 0; for (const k of [0, 1]) for (; e.pip[k] > 0; e.pip[k]--) caiPip(e, k, [PI / 2, -PI / 2, PI][n++ % 3]); e.pipAch = [0, 0]; }
+function caemPips(e) { let n = 0; for (const k of PIPS.keys()) for (; e.pip[k] > 0; e.pip[k]--) caiPip(e, k, [PI / 2, -PI / 2, PI, 0][n++ % 4]); e.pipAch = PIPS.map(() => 0); }
 function entregaPip(id, quem) { const e = ents.get(quem); if (!e || !pl) return; const [o] = pipsChao.splice(pipsChao.findIndex(o => o.id === id), 1); if (e.meu) recebePip(e, o.k, pl.n); else ev('u', quem, o.k, pl.n); }
 function recebePip(e, k, n) {
   if (!pl || n !== pl.n) return; if (e.morto || e.pip[k] >= PIPS[k].max) return caiPip(e, k, PI); // caiu ou encheu enquanto pegava: volta para o chão
-  e.pip[k]++; (e.pipAch ||= [0, 0])[k]++; somEm('kit', e.x, e.z); if (e === eu) { fala(PIPS[k].n, e.x - Math.sin(e.yaw) * 2, e.y + 1.1, e.z - Math.cos(e.yaw) * 2, COR_PIP[k], .22, .9); if (loja) pintaLoja(); }
+  e.pip[k]++; (e.pipAch ||= PIPS.map(() => 0))[k]++; somEm('kit', e.x, e.z); if (e === eu) { fala(PIPS[k].n, e.x - Math.sin(e.yaw) * 2, e.y + 1.1, e.z - Math.cos(e.yaw) * 2, COR_PIP[k], .22, .9); if (loja) pintaLoja(); }
 }
 function pegaPips(e) { // dos bots, só o insano sabe jogar: os outros deixam no chão para quem usa
   if (e.morto || !modoB() || !pl || pl.f === 3 || (e.bot && !nivelDe(e).insano) || !PIPS.some((p, k) => e.pip[k] < p.max)) return;
@@ -788,7 +801,7 @@ function pegaPips(e) { // dos bots, só o insano sabe jogar: os outros deixam no
   PIPS.forEach((p, k) => { for (const { i } of perto.filter(q => q.i.k === k).slice(0, p.max - e.pip[k])) { if (relogio < ja.get(i.id)) continue; ja.set(i.id, relogio + .7); if (pipsChao.includes(i)) entregaPip(i.id, e.id); else ev('q', i.id, e.id); } });
 }
 // desenho: a arma deitada, girando devagar, com um anel da cor dela
-const vistas = new Map(), guardadas = [...ARMAS, ...PIPS].map(() => []), modeloDe = i => i.k === undefined ? i.w : ARMAS.length + i.k; // depois das armas vêm a smoke e a bang
+const vistas = new Map(), guardadas = [...ARMAS, ...PIPS].map(() => []), modeloDe = i => i.k === undefined ? i.w : ARMAS.length + i.k; // depois das armas vêm as pipocas de jogar
 function armaNoChao(w) { const g = new T.Group(); const a = fazArma(w, true); a.rotation.z = PI / 2; a.position.y = .16; a.scale.setScalar(1.15); const n = new T.Mesh(new T.RingGeometry(.5, .6, 32), new T.MeshBasicMaterial({ color: ARMAS[w].cor, transparent: true, opacity: .8, depthWrite: false })); n.rotation.x = -PI / 2; n.position.y = .035; g.add(a, n); g.userData = { a, n }; cena.add(g); return g; }
 const gAnelPip = new T.RingGeometry(.27, .34, 28), mAnelPip = COR_PIP.map(color => new T.MeshBasicMaterial({ color, transparent: true, opacity: .8, depthWrite: false }));
 function pipNoChao(k) { const g = new T.Group(), a = comContorno(gPip[k]), n = new T.Mesh(gAnelPip, mAnelPip[k]); a.scale.setScalar(1.7); a.position.y = .24; n.rotation.x = -PI / 2; n.position.y = .035; g.add(a, n); g.userData = { a, n }; cena.add(g); return g; }
@@ -806,12 +819,12 @@ function mostraSoltas() {
 }
 const armaDoBot = (b, d) => b.kit.length < 3 ? b.kit[0] : b.kit[0] === 4 && d < 5 ? b.kit[1] : b.kit[0];
 function pintaLoja() {
-  const on = loja && jogando && !!eu && podeComprar(eu); $('loja').hidden = !on; if (!on) { vendendo = false; return; } $('lmilho').textContent = eu.milho; $('loja').className = vendendo ? 'placa vender' : 'placa'; $('ltit').textContent = vendendo ? 'Vender' : 'Loja'; $('lajuda').textContent = vendendo ? 'Aperte o número para vender. V volta para comprar, B fecha.' : 'Aperte o número para comprar. V é para vender, B fecha.';
+  const on = loja && jogando && !!eu && podeComprar(eu); $('loja').hidden = !on; if (!on) { vendendo = false; return; } $('lmilho').textContent = eu.milho; $('loja').className = vendendo ? 'placa vender' : 'placa'; $('ltit').textContent = vendendo ? 'Vender' : 'Loja'; $('lajuda').textContent = vendendo ? 'Aperte a tecla do item para vender. V volta para comprar, B fecha.' : 'Aperte a tecla do item para comprar. V é para vender, B fecha.';
   if (vendendo) return itensLoja.forEach((b, i) => { const l = LOJA[i], v = valorVenda(eu, i), cheio = v > MILHO_MAX - eu.milho; b.className = v && eu.milho < MILHO_MAX ? 'tem' : 'caro'; b.lastChild.textContent = v ? '+' + Math.min(v, MILHO_MAX - eu.milho) : '-'; b.querySelector('small').textContent = !v ? 'Você não tem' : cheio ? 'Limite de ' + MILHO_MAX + ' milhos' : v === l.p ? 'Volta o valor inteiro' : l.x === 'avental' && eu.avental < AVENTAL ? 'Volta menos, está gasto' : 'Volta a metade'; });
-  itensLoja.forEach((b, i) => { const s = situaItem(eu, i), l = LOJA[i]; b.className = s; b.lastChild.textContent = l.p; b.querySelector('small').textContent = s === 'tem' ? l.g === undefined ? 'Você já tem' : 'Limite da rodada' : s === 'defesa' ? 'Só para quem defende' : s === 'caro' ? 'Falta ' + (l.p - eu.milho) : l.nota || 'Tecla ' + (i + 1); });
+  itensLoja.forEach((b, i) => { const s = situaItem(eu, i), l = LOJA[i]; b.className = s; b.lastChild.textContent = l.p; b.querySelector('small').textContent = s === 'tem' ? l.g === undefined ? 'Você já tem' : 'Limite da rodada' : s === 'defesa' ? 'Só para quem defende' : s === 'caro' ? 'Falta ' + (l.p - eu.milho) : l.nota || 'Tecla ' + TECLA_LOJA(i); });
 }
 function fotosLoja() { // aproveita os retratos já tirados
-  LOJA.forEach((l, i) => { const c = itensLoja[i].querySelector('canvas').getContext('2d'); if (l.g !== undefined) { const cs = l.g ? ['#fff6dc', '#ffe08a'] : ['#4a3428', '#6b4a38']; c.lineWidth = 4; c.strokeStyle = '#1b1230'; for (let k = 0; k < 7; k++) { c.fillStyle = cs[k % 2]; c.beginPath(); c.arc(80 + Math.cos(k * 1.05) * (k ? 15 : 0), 38 + Math.sin(k * 1.05) * (k ? 14 : 0), 12, 0, 7); c.stroke(); c.fill(); } c.fillStyle = l.g ? '#8fe9ff' : '#cfcadb'; for (const [x, y, q] of l.g ? [[80, 8, 5], [112, 38, 5], [48, 38, 5], [80, 69, 5]] : [[70, 14, 8], [88, 9, 9], [104, 16, 7]]) { c.beginPath(); c.arc(x, y, q, 0, 7); c.stroke(); c.fill(); } return; }
+  LOJA.forEach((l, i) => { const c = itensLoja[i].querySelector('canvas').getContext('2d'); if (l.g !== undefined) { const cs = [['#4a3428', '#6b4a38'], ['#fff6dc', '#ffe08a'], ['#e8432c', '#ff8a3c']][l.g]; c.lineWidth = 4; c.strokeStyle = '#1b1230'; for (let k = 0; k < 7; k++) { c.fillStyle = cs[k % 2]; c.beginPath(); c.arc(80 + Math.cos(k * 1.05) * (k ? 15 : 0), 38 + Math.sin(k * 1.05) * (k ? 14 : 0), 12, 0, 7); c.stroke(); c.fill(); } c.fillStyle = ['#cfcadb', '#8fe9ff', '#3f9b3a'][l.g]; for (const [x, y, q] of [[[70, 14, 8], [88, 9, 9], [104, 16, 7]], [[80, 8, 5], [112, 38, 5], [48, 38, 5], [80, 69, 5]], [[80, 16, 8], [86, 7, 5]]][l.g]) { c.beginPath(); c.arc(x, y, q, 0, 7); c.stroke(); c.fill(); } return; }
     if (!l.x) return c.drawImage(cartas[l.w].cv, 0, 0, 160, 75);
     c.lineWidth = 5; c.lineJoin = 'round'; c.strokeStyle = '#1b1230'; c.beginPath();
     if (l.x === 'avental') { c.fillStyle = '#5b8def'; c.moveTo(62, 10); c.lineTo(98, 10); c.lineTo(100, 28); c.lineTo(116, 34); c.lineTo(112, 68); c.lineTo(48, 68); c.lineTo(44, 34); c.lineTo(60, 28); c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#ffd23f'; c.beginPath(); c.roundRect(64, 40, 32, 16, 5); c.fill(); c.stroke(); }
@@ -940,7 +953,7 @@ document.addEventListener('pointerlockchange', () => { if (!travado() && jogando
 // Ctrl+W fecha a aba, e só a tela cheia do Chrome e do Edge deixa o jogo segurar esse atalho
 async function telaCheia() {
   if (!cfg.cheia || document.fullscreenElement || TESTE) return;
-  try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await navigator.keyboard?.lock?.(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'KeyE', 'KeyT', 'KeyM', 'KeyC', 'Tab', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'KeyB', 'KeyG', 'KeyQ', 'KeyF', 'ControlLeft', 'ControlRight', 'ShiftLeft', 'Space']); } catch (e) { /* o navegador não deixou: fica o aviso antes de fechar */ }
+  try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await navigator.keyboard?.lock?.(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'KeyE', 'KeyT', 'KeyM', 'KeyC', 'Tab', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'KeyB', 'KeyG', 'KeyQ', 'KeyF', 'KeyX', 'KeyV', 'Minus', 'ControlLeft', 'ControlRight', 'ShiftLeft', 'Space']); } catch (e) { /* o navegador não deixou: fica o aviso antes de fechar */ }
 }
 addEventListener('beforeunload', e => { if (jogando && !pausa && !TESTE) { e.preventDefault(); e.returnValue = ''; } });
 function abrePausa() { pausa = true; botao = false; for (const k in tecla) tecla[k] = false; pPausa(); $('pausa').hidden = false; }
@@ -960,7 +973,8 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyB' && modoB()) { loja = !loja && podeComprar(eu); pintaLoja(); if (!loja && !podeComprar(eu)) Som.toca('seco'); }
   if (e.code === 'KeyV' && loja) { vendendo = !vendendo; pintaLoja(); }
   if (loja && /^(Digit|Numpad)[0-9]$/.test(e.code)) return void usaItem((+e.code.slice(-1) + 9) % 10);
-  if (/^Digit[1-3]$/.test(e.code)) escolhe(eu.kit[+e.code[5] - 1]); if (e.code === 'KeyC') desliza(eu); if (e.code === 'KeyR') { recarrega(eu); exibe(eu); } if (e.code === 'KeyE') { const i = paraTrocar(); if (i) pede(eu, i); else usaDuto(); } if (e.code === 'KeyG') largaArma(); if (e.code === 'KeyQ' || e.code === 'KeyF') { if (!jogaPip(eu, e.code === 'KeyF' ? 1 : 0) && !eu.morto && !eu.pip[e.code === 'KeyF' ? 1 : 0]) Som.toca('seco'); } if (e.code === 'KeyT' && !eu.morto) eu.danca = !eu.danca;
+  if (loja && (e.code === 'Minus' || e.code === 'NumpadSubtract')) return void usaItem(10); // a tecla ao lado do 0
+  if (/^Digit[1-3]$/.test(e.code)) escolhe(eu.kit[+e.code[5] - 1]); if (e.code === 'KeyC') desliza(eu); if (e.code === 'KeyR') { recarrega(eu); exibe(eu); } if (e.code === 'KeyE') { const i = paraTrocar(); if (i) pede(eu, i); else usaDuto(); } if (e.code === 'KeyG') largaArma(); const k = ['KeyQ', 'KeyF', 'KeyX'].indexOf(e.code); if (k >= 0 && !jogaPip(eu, k) && !eu.morto && !eu.pip[k]) Som.toca('seco'); if (e.code === 'KeyT' && !eu.morto) eu.danca = !eu.danca;
   if (e.code === 'KeyM') { $('grande').hidden = !$('grande').hidden; } if (e.code === 'Tab') { $('tabela').hidden = false; tabela(); }
 });
 addEventListener('keyup', e => { tecla[e.code] = false; if (e.code === 'Tab') { soltaRato(); if (!votando()) $('tabela').hidden = true; } });
@@ -999,7 +1013,8 @@ function peTabela() {
 // ---------- interface ----------
 function aviso(t, s, dur, tipo) { Hud.aviso(t, s, tipo); avisoAte = relogio + dur; }
 const bolinha = c => { const s = document.createElement('span'); s.className = 'cor'; s.style.background = CORES[c]; return s; }, el = (t, x) => { const e = document.createElement(t); e.textContent = x; return e; };
-const itensLoja = LOJA.map((l, i) => { const b = document.createElement('button'), c = document.createElement('canvas'), t = document.createElement('span'); b.type = 'button'; b.onclick = () => usaItem(i); c.width = 160; c.height = 75; t.append(el('b', l.n || ARMAS[l.w].nome), el('small', '')); b.append(el('kbd', (i + 1) % 10), c, t, el('em', l.p)); $('itens').append(b); return b; });
+const TECLA_LOJA = i => i < 10 ? String((i + 1) % 10) : '-';
+const itensLoja = LOJA.map((l, i) => { const b = document.createElement('button'), c = document.createElement('canvas'), t = document.createElement('span'); b.type = 'button'; b.onclick = () => usaItem(i); c.width = 160; c.height = 75; t.append(el('b', l.n || ARMAS[l.w].nome), el('small', '')); b.append(el('kbd', TECLA_LOJA(i)), c, t, el('em', l.p)); $('itens').append(b); return b; });
 function cedula() { // os mapas e os votos de cada um
   const n = contaVotos(), q = mapaEleito(), v = document.createElement('div'); v.id = 'votos';
   M.MAPAS.forEach((m, i) => { const d = document.createElement('div'), c = document.createElement('canvas'); c.width = 94; c.height = 60; c.getContext('2d').drawImage(minis[i][0], 0, 0, 94, 60); d.className = (i === q ? 'vai ' : '') + (i === meuVoto ? 'meu' : ''); d.append(el('kbd', i + 1), c, el('b', m.nome), el('small', n[i] === 1 ? '1 voto' : n[i] + ' votos')); v.append(d); });
