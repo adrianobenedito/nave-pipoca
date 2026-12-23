@@ -8,9 +8,9 @@ export const CORES = ['#ff4d4d', '#ff8c2e', '#ffd23f', '#5fd35f', '#1fb8a6', '#3
 export const CABELOS = ['Espetado', 'Moicano', 'Black power', 'Rabo de cavalo', 'Boné', 'Gorro'];
 export const CORPOS = [ // cada corpo tem os seus 6 cabelos. visual = cabelo + 6 * pele + 30 * corpo
   { nome: 'Pipoquinho', cabelos: CABELOS, alt: .4, cabY: .68, cab: 1, ox: .165, oy: .3, qx: .1, braco: .2, perna: .185, sobe: 0, baixa: 0, passo: 1, cabA: 0, cabB: .13, rCab: .4, rCorpo: .35, folga: 0 },
-  { nome: 'Dom Milho', cabelos: ['Chapéu', 'Chapéu claro', 'Boina', 'Penteado para trás', 'Black power', 'Rabo de cavalo'], alt: .58, cabY: .75, cab: .77, ox: .142, oy: .37, qx: .07, braco: .225, perna: .265, sobe: .21, baixa: .16, passo: 1.25, cabA: .06, cabB: .15, rCab: .385, rCorpo: .28, folga: 0 }, // gângster: mais magro e mais alto
+  { nome: 'Piruá', cabelos: ['Boné para trás', 'Touca', 'Balaclava', 'Capuz', 'Trancinhas', 'Black power'], alt: .58, cabY: .75, cab: .77, ox: .142, oy: .37, qx: .07, braco: .225, perna: .265, sobe: .21, baixa: .16, passo: 1.25, cabA: .06, cabB: .15, rCab: .385, rCorpo: .28, folga: 0 }, // gângster de rua: mais magro e mais alto
 ];
-export const corpoDe = v => v >= 30 ? 1 : 0, peleDe = v => Math.floor(v / 6) % 5, LUVA = '#2a2733';
+export const corpoDe = v => v >= 30 ? 1 : 0, peleDe = v => Math.floor(v / 6) % 5;
 
 // ---------- materiais ----------
 // Entre luz e sombra desenha pontinhos, como impressão de gibi.
@@ -335,24 +335,36 @@ export const pano = (f, nu = 8, nv = 4) => {
   for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const k = j * (nu + 1) + i, c = k + nu + 1; ix.push(k, c, k + 1, k + 1, c, c + 1); }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); return g;
 };
-export const risca = (r0, r1, h, a, l = .0045) => pano((u, v) => { const r = r0 + (r1 - r0) * v + .002, b = a + u * l / r; return [Math.sin(b) * r, (v - .5) * h, -Math.cos(b) * r]; }, 1, 1); // risca de giz num cano de raio r0 a r1
-function chapeu(p, cor, faixa) {
-  const gira = l => new T.LatheGeometry(l.map(a => new T.Vector2(...a)), leve ? 16 : 28), copa = gira([[.336, 0], [.33, .1], [.305, .21], [.27, .262], [.21, .27], [.1, .235], [0, .222]]), aba = gira([[.3, 0], [.47, -.014], [.535, 0], [.552, .02], [.535, .032], [.47, .014], [.3, .03]]);
-  let q = copa.attributes.position; for (let i = 0; i < q.count; i++) { const y = q.getY(i), z = q.getZ(i), k = Math.max(0, y - .08) * Math.max(0, -z) * 5.5; q.setX(i, q.getX(i) * (1 - Math.min(.4, k))); } copa.computeVertexNormals(); // vinco na frente da copa
-  q = aba.attributes.position; for (let i = 0; i < q.count; i++) { const x = q.getX(i), z = q.getZ(i); q.setY(i, q.getY(i) + x * x * .3 + Math.max(0, z) ** 2 * .22); } aba.computeVertexNormals();
-  for (const [g, c, y] of [[copa, cor, .175], [aba, cor, .165], [tubo(.35, .08, .343, 26), faixa, .25]]) p.add(g, c, 0, y, .012, .1, 0, -.07, .97, 1, 1.05);
-  p.add(caixa(.03, .085, .06, .01), faixa, -.33, .262, .02, .1, 0, -.07);
-}
-const CAB_GANGSTER = ['#2a1c22', '#6b3f22', '#a8562a', '#2a1c22', '#2a1c22', '#e0893a'];
-function cabeloGangster(i) {
-  if (i > 3) return fazCabelo(i - 2);
-  const p = new Pecas(), c = CAB_GANGSTER[i], c2 = '#' + new T.Color(c).lerp(new T.Color('#ffb070'), .16).getHexString();
-  p.add(new T.SphereGeometry(.358, 22, 10, 0, Math.PI * 2, 0, i === 3 ? 1.45 : 1.72), c, 0, .012, .012, i === 3 ? .4 : .5); for (const s of [-1, 1]) p.add(mecha(.045, .16, 0), c, s * .322, .06, -.07, Math.PI);
-  if (i < 2) chapeu(p, i ? '#efe0c0' : '#2b2836', i ? '#2b2836' : '@1');
-  if (i === 2) { p.add(bola(.36, 24), '@2', 0, .2, .03, .12, 0, -.05, 1.16, .58, 1.17).add(new T.SphereGeometry(.3, 18, 6, 0, Math.PI * 2, 0, 1.2), '@2', 0, .115, -.2, -.12, 0, 0, .92, .3, 1).add(bola(.032), '@1', 0, .4, .04); }
-  if (i === 3) { // tudo para trás, brilhando de gel, com um topete baixo
-    p.add(bola(.36, 24), c, 0, .085, .05, 0, 0, 0, 1, .92, .98).add(bola(.2, 18), c, .03, .27, -.2, .5, 0, -.12, 1.2, .52, 1);
-    for (let k = 0; k < 5; k++) { const x0 = (k - 2) * .115; p.add(pano((u, v) => { const t = -.75 + v * 1.9, x = x0 + u * .014, r = Math.sqrt(.366 ** 2 - x * x); return [x, .085 + Math.cos(t) * r * .92, .05 + Math.sin(t) * r * .98]; }, 1, 10), c2); }
+// Manga acolchoada: cano de raio r0 (embaixo) a r1 com n gomos.
+export const gomos = (r0, r1, h, n, alto = .011, lados = 14) => new T.LatheGeometry(Array.from({ length: n * 4 + 1 }, (_, i) => { const v = i / n / 4; return new T.Vector2(r0 + (r1 - r0) * v + Math.abs(Math.sin(v * n * Math.PI)) * alto, (v - .5) * h); }), lados);
+const CAB_RUA = ['#2a1c22', '#6b3f22', '#2a1c22', '#a8562a', '#2a1c22', '#2a1c22'], PRETO = '#2b2836';
+const naBola = (a, y, r) => { const q = Math.sqrt(Math.max(0, r * r - y * y)); return [Math.sin(a) * q, y, -Math.cos(a) * q]; };
+function cabeloRua(i) {
+  if (i === 5) return fazCabelo(2);
+  const p = new Pecas(), c = CAB_RUA[i], n = leve ? 14 : 26, calota = (r = .355, a = 1.6, rx = .5) => p.add(new T.SphereGeometry(r, 22, 10, 0, Math.PI * 2, 0, a), c, 0, .012, .012, rx);
+  if (i < 2) for (const s of [-1, 1]) p.add(mecha(.045, .16, 0), c, s * .322, .06, -.07, Math.PI);
+  if (i === 0) { // aba para trás, tira de ajuste na testa
+    calota(); p.add(new T.SphereGeometry(.375, 24, 10, 0, Math.PI * 2, 0, 1.33), '@1', 0, .045, .01, .2, 0, .04).add(tubo(.25, .028, .25, 24), PRETO, 0, .055, .31, .32, 0, .04, 1, 1, .95).add(bola(.03), PRETO, .0, .42, .07);
+    const furo = (x, y, r = .388) => { const z = -Math.sqrt(r * r - x * x - (y - .045) ** 2) + .01; return [x, y, z]; }; // meia-lua do ajuste, colada na curva da copa
+    p.add(pano((u, v) => furo(u * .1 * Math.sqrt(1 - (v * .98) ** 2), .19 + v * .085, .38), 6, 6), c); p.add(pano((u, v) => { const t = (1 - u) * Math.PI / 2, q = .096 + v * .026; return furo(Math.cos(t) * q, .19 + Math.sin(t) * q * .88, .384); }, 14, 1), PRETO);
+    p.add(pano((u, v) => furo(u * .125, .172 + v * .024, .39), 6, 1), PRETO);
+  }
+  if (i === 1) { // touca com a barra dobrada
+    calota(); p.add(new T.SphereGeometry(.375, 24, 12, 0, Math.PI * 2, 0, 1.3), PRETO, 0, .05, .03, .22, 0, 0, 1, 1.12, 1); for (let k = 0; k < 14; k++) { const a = k * Math.PI / 7; p.add(pano((u, v) => { const t = .12 + v * 1.1, b = a + u * .03 / Math.sin(t), r = .379; return [Math.sin(b) * Math.sin(t) * r, Math.cos(t) * r * 1.12, -Math.cos(b) * Math.sin(t) * r]; }, 1, 6), '#4a4660', 0, .05, .03, .22); }
+    p.add(tubo(.368, .115, .362, n), '@1', 0, .185, .012, .2).add(caixa(.075, .06, .02, .008), '#ffcc3d', .1, .222, -.36, .2, -.27);
+  }
+  if (i === 2) { // máscara de lã que cobre a cabeça toda, só com a abertura dos olhos
+    const R = .362, E = .82, y0 = -.035, y1 = .215, f = (h, s = 1) => p.add(h, s === 1 ? PRETO : s), esf = (u0, u1, v0, v1, r = R, nu = n, nv = 6) => pano((u, v) => naBola(u0 + (u1 - u0) * (u + 1) / 2, r * Math.sin(v0 + (v1 - v0) * v), r), nu, nv), g = y => Math.asin(y / R);
+    f(esf(-Math.PI, Math.PI, g(y1), Math.PI / 2)); f(esf(-Math.PI, Math.PI, -Math.PI / 2, g(y0))); f(esf(E, Math.PI * 2 - E, g(y0), g(y1), R, n, 4));
+    for (const [u0, u1, v0, v1] of [[-E, E, g(y0) - .035, g(y0) + .035], [-E, E, g(y1) - .035, g(y1) + .035], [-E - .04, -E + .035, g(y0), g(y1)], [E - .035, E + .04, g(y0), g(y1)]]) f(esf(u0, u1, v0, v1, R + .007, 12, 2), '@1');
+    for (let k = -2; k <= 2; k++) f(esf(k * .13 - .014, k * .13 + .014, -.62, -.36, R + .005, 1, 2), '#fff6e6'); // costura na boca, igual à da máscara do Pipoquinho
+  }
+  if (i === 3) { // capuz da blusa na cabeça
+    calota(.352, 1.45, .3);
+    const cap = (t, b, r = .425) => [Math.sin(t) * Math.cos(b) * r * .98, Math.sin(t) * Math.sin(b) * r * 1.04 + .015, -Math.cos(t) * r + .035 + Math.max(0, Math.sin(b)) * Math.sin(t) * .03]; p.add(pano((u, v) => cap(1.0 + v * (Math.PI - 1.0), -u * Math.PI), n, 9), '@1').add(pano((u, v) => cap(.95 + v * .13, -u * Math.PI, .438), n, 1), '@2');
+  }
+  if (i === 4) { // trancinhas rentes, da testa à nuca
+    calota(.347, 1.42, .34); for (let k = 0; k < 7; k++) { const x = (k - 3) * .094, q = Math.sqrt(.352 ** 2 - x * x); for (let e = 0; e < 12; e++) { const t = -.82 + e * .245, solta = Math.max(0, e - 9); p.add(bola(.034 - e * .0008, 8), e === 11 && k % 2 ? '#ffcc3d' : c, x, .012 + Math.cos(t) * q - (solta ? solta * .012 : 0), .012 + Math.sin(t) * q + solta * .012, t, 0, 0, 1, .75, 1.25); } }
   }
   return p.malha();
 }
@@ -372,10 +384,11 @@ function fazCabelo(i, corRoupa = '@1') { // cabeça centrada em 0, raio .34, ros
   return p.malha();
 }
 
-// ---------- gângster ----------
-const perfilT = [[.14, -.1], [.17, -.088], [.162, 0], [.138, .12], [.152, .24], [.168, .33], [.155, .4], [.095, .455]], FUNDO = .85; // paletó: raio em cada altura, achatado na frente e atrás
-const raioT = y => { let i = 1; while (i < perfilT.length - 1 && perfilT[i][1] < y) i++; const [a, b] = perfilT[i - 1], [c, d] = perfilT[i]; return a + (c - a) * (y - b) / (d - b); };
-const noPaleto = (a, y, f = .004) => { const r = raioT(y) + f; return [Math.sin(a) * r, y, -Math.cos(a) * r * FUNDO]; };
+// ---------- gângster de rua ----------
+const perfilJ = [[.181, -.03], [.178, .1], [.176, .22], [.18, .32], [.158, .4], [.105, .45]], perfilC = [[.168, -.09], [.15, 0], [.132, .15], [.14, .3], [.128, .38], [.07, .45]], FUNDO = .86, ABRE = .5; // jaqueta e camiseta: raio em cada altura, achatado na frente e atrás. ABRE: abertura da jaqueta
+const raioT = (l, y) => { let i = 1; while (i < l.length - 1 && l[i][1] < y) i++; const [a, b] = l[i - 1], [c, d] = l[i]; return a + (c - a) * (y - b) / (d - b); };
+const noTronco = (l, a, y, f = .004) => { const r = raioT(l, y) + f; return [Math.sin(a) * r, y, -Math.cos(a) * r * FUNDO]; };
+const gomo = y => Math.abs(Math.sin((y + .03) / .48 * 5 * Math.PI)) * .017;
 const naBandana = (u, v, f = 0) => { // lenço dobrado em triângulo: sobe no nariz e termina em ponta no peito
   const a = u * 1.38, topo = -.02 + .05 * Math.exp(-(a * a) / .02), pe = -.16 - .27 * (1 - Math.abs(u)), y = pe + (topo - pe) * v, r = (y > -.19 ? Math.sqrt(.37 * .37 - y * y) : .3175 + (y + .19) * .12) + f + Math.sin(a * 8) * .007 * (1 - v);
   return [Math.sin(a) * r, y, -Math.cos(a) * r];
@@ -385,7 +398,7 @@ export const PELES = ['#ffd9b8', '#f2b184', '#cf8f5e', '#9a6038', '#6b4128'];
 const escurece = (c, f) => new T.Color(c).multiplyScalar(f), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const gTronco = suavizar(new T.LatheGeometry([[0, 0], [.17, 0], [.215, .03], [.225, .1], [.205, .24], [.175, .34], [.11, .4], [0, .41]].map(a => new T.Vector2(...a)), 22).toNonIndexed());
 const osso = (a, b) => suavizar(new T.CylinderGeometry(b, a, 1, 14, 1, true).toNonIndexed()); // a = começo, b = fim
-const gBracoG = [osso(.062, .052), osso(.052, .046), bola(.065, 14)], gPernaG = [osso(.077, .062), osso(.062, .052), bola(.079, 14)], gCotG = bola(.0525, 14), gJoelhoG = bola(.0625, 14);
+const gomoG = (a, b) => suavizar(gomos(a, b, 1, 3).toNonIndexed()), gBracoG = [gomoG(.066, .06), gomoG(.06, .054), bola(.074, 14)], gPernaG = [osso(.086, .08), osso(.08, .076), bola(.088, 14)], gCotG = bola(.0615, 14), gJoelhoG = bola(.0805, 14);
 const gBraco = [osso(.088, .072), osso(.072, .062), bola(.09, 14)], gJunta = bola(.0725, 14), gPerna = [osso(.108, .088), osso(.088, .078), bola(.11, 14)], gJoelho = bola(.0885, 14);
 const olhoB = new T.MeshBasicMaterial({ color: '#fff' }), olhoP = new T.MeshBasicMaterial({ color: TINTA }), brilho = new T.MeshBasicMaterial({ color: '#fff' });
 const eixoY = V(0, 1, 0), t1 = V(), t2 = V(), t3 = V(), mE = V();
@@ -397,19 +410,19 @@ class Membro { // dois ossos com cotovelo/joelho resolvido por IK
 const dobraJ = V(0, 0, -1), dobraD = V(.8, -.8, .2), dobraE = V(-.8, -.8, .2);
 
 const tOrelha = { pal: 3, escuro: .72 };
-const tinta = pal => ({ pal }), matMasc = toon('#2f3142', { side: T.DoubleSide }), matTenis = toon('#fff6e6'), matDobra = toon('#50546c'), matBand = toon('#24222f', { side: T.DoubleSide }), matLuva = toon(LUVA), matOuro = toon('#ffcc3d'), matPalp = new T.MeshBasicMaterial({ color: TINTA }), geoCorpo = []; // tinta(n): cor n da paleta de cada boneco
+const tinta = pal => ({ pal }), matMasc = toon('#2f3142', { side: T.DoubleSide }), matTenis = toon('#fff6e6'), matDobra = toon('#50546c'), matBand = toon('#24222f', { side: T.DoubleSide }), matPreto = toon(PRETO), matOuro = toon('#ffcc3d'), matPalp = new T.MeshBasicMaterial({ color: TINTA }), geoCorpo = []; // tinta(n): cor n da paleta de cada boneco
 export class Boneco {
-  constructor(cor, visual = 0, molde = false) { // molde: só para gerar a malha do corpo 'visual'
+  constructor(cor, visual = 0, molde = false, cabelo = 0) { // molde: só para gerar a malha do corpo 'visual'
     const G = molde && visual === 1;
     this.raiz = new T.Group(); this.eixo = new T.Group(); this.suporte = new T.Group(); this.raiz.add(this.suporte); // eixo guarda a pose e não é desenhado; a arma vai no suporte
     const cp = this.corpo = new T.Group(); cp.position.y = .4; this.eixo.add(cp);
-    if (G) this.paleto(cp); else this.moletom(cp);
+    if (G) this.jaqueta(cp, cabelo); else this.moletom(cp);
     // cabeça
     const cb = this.cabeca = new T.Group(); cb.position.y = .68; cp.add(cb);
     const rosto = peca(bola(.34, 28), tinta(3)); rosto.scale.set(...G ? [.97, 1.02, .96] : [1.02, .97, .97]); cb.add(rosto);
-    for (const s of [-1, 1]) { const o = peca(bola(.075, 12), tinta(3), s * .345, -.015, .02); o.scale.set(.6, 1, .8); cb.add(o); const d = new T.Mesh(bola(.044, 10), tOrelha); d.scale.set(.35, 1, .8); d.position.set(s * .384, -.01, .012); cb.add(d); }
-    if (G) this.bandana(cb); else this.mascara(cb);
-    this.pontas = [-1, 1].map(s => { const g = new T.Group(); g.position.set(s * .03, -.08, .37); g.rotation.z = s * .35; const c = peca(new T.ConeGeometry(.055, .23, 10), G ? matBand : matMasc, 0, -.1, 0); c.scale.z = .4; g.add(c); cb.add(g); return g; }); // pontas do nó, atrás
+    if (!G || cabelo !== 2) for (const s of [-1, 1]) { const o = peca(bola(.075, 12), tinta(3), s * .345, -.015, .02); o.scale.set(.6, 1, .8); cb.add(o); const d = new T.Mesh(bola(.044, 10), tOrelha); d.scale.set(.35, 1, .8); d.position.set(s * .384, -.01, .012); cb.add(d); }
+    if (G) { if (cabelo !== 2) this.bandana(cb); } else this.mascara(cb);
+    this.pontas = [-1, 1].map(s => { const g = new T.Group(); g.position.set(s * .03, -.08, .37); g.rotation.z = s * .35; const c = peca(new T.ConeGeometry(.055, .23, 10), G ? matBand : matMasc, 0, -.1, 0); c.scale.z = .4; if (!G || cabelo !== 2) g.add(c); cb.add(g); return g; }); // pontas do nó, atrás
     // olhos e sobrancelhas
     this.olhos = [-1, 1].map(s => {
       const o = new T.Group(); o.position.set(s * .125, .075, -.3); o.rotation.y = -s * .3;
@@ -422,9 +435,9 @@ export class Boneco {
     this.sobr = [-1, 1].map(s => { const b = peca(G ? caixa(.15, .04, .03, .014) : caixa(.13, .032, .03, .012), tinta(5), s * .125, .2, -.315); cb.add(b); return b; });
     // braços, mãos, pernas e tênis
     [this.bD, this.bE] = [0, 1].map(() => new Membro(this.eixo, G ? gBracoG : gBraco, G ? gCotG : gJunta, tinta(1), .2));
-    const pm = G ? matLuva : tinta(3); [this.maoD, this.maoE] = [0, 1].map(() => peca(bola(G ? .064 : .07, 14), pm, 0, 0, 0, matJunta)); [this.maoD, this.maoE].forEach((m, i) => { const s = i ? 1 : -1; for (let k = 0; k < 3; k++) { const d = peca(bola(.0275, 9), pm, s * .056, .026 - k * .034, -.034 + k * .006, matJunta); d.scale.set(1.05, .8, 1.5); m.add(d); } const d = peca(bola(.026, 9), pm, -s * .045, .045, -.02, matJunta); d.scale.set(.8, 1, 1.5); m.add(d); }); // dedos fechados e polegar this.eixo.add(this.maoD, this.maoE);
+    const pm = tinta(3); [this.maoD, this.maoE] = [0, 1].map(() => peca(bola(G ? .064 : .07, 14), pm, 0, 0, 0, matJunta)); [this.maoD, this.maoE].forEach((m, i) => { const s = i ? 1 : -1; for (let k = 0; k < 3; k++) { const d = peca(bola(.0275, 9), pm, s * .056, .026 - k * .034, -.034 + k * .006, matJunta); d.scale.set(1.05, .8, 1.5); m.add(d); } const d = peca(bola(.026, 9), pm, -s * .045, .045, -.02, matJunta); d.scale.set(.8, 1, 1.5); m.add(d); }); // dedos fechados e polegar this.eixo.add(this.maoD, this.maoE);
     this.pn = [0, 1].map(() => new Membro(this.eixo, G ? gPernaG : gPerna, G ? gJoelhoG : gJoelho, tinta(4), .185));
-    if (G) this.riscas(); else for (const [m, r, c, y, a] of [[this.bD, .069, 2, .4, .13], [this.bE, .069, 2, .4, .13], [this.pn[0], .086, 7, .33, .1], [this.pn[1], .086, 7, .33, .1]]) m.b.add(peca(tubo(r, a, r * 1.02, 14), tinta(c), 0, y, 0, matJunta)); if (!G) for (const m of [this.bD, this.bE]) for (const y of [.12, .3]) m.a.add(peca(tubo(.083 - y * .012, .09, .083 - y * .012, 14), tinta(7), 0, y, 0, false)); // punho, barra da calça e listras na manga
+    if (G) this.detalhes(); else for (const [m, r, c, y, a] of [[this.bD, .069, 2, .4, .13], [this.bE, .069, 2, .4, .13], [this.pn[0], .086, 7, .33, .1], [this.pn[1], .086, 7, .33, .1]]) m.b.add(peca(tubo(r, a, r * 1.02, 14), tinta(c), 0, y, 0, matJunta)); if (!G) for (const m of [this.bD, this.bE]) for (const y of [.12, .3]) m.a.add(peca(tubo(.083 - y * .012, .09, .083 - y * .012, 14), tinta(7), 0, y, 0, false)); // punho, barra da calça e listras na manga
     const gt = new Pecas().add(bola(.105, 16), '#ffffff', 0, -.012, -.05, 0, 0, 0, 1, .36, 1.42), gg = gt.geo();
     this.pes = [0, 1].map(() => { if (G) return this.sapato(); const g = new T.Group(), m = new T.Mesh(gg, matVert); m.add(new T.Mesh(gg, matJunta)); g.add(m); const f = peca(bola(.1, 16), tinta(1), 0, .034, -.04, matJunta); f.scale.set(.93, .72, 1.34); g.add(f); const bi = peca(bola(.07, 12), matTenis, 0, .008, -.135, false); bi.scale.set(1.02, .62, .75); g.add(bi); for (let k = 0; k < 3; k++) { const l = new T.Mesh(caixa(.078 - k * .008, .013, .016, .005), brilho); l.position.set(0, .1 - k * .0135 - k * k * .003, -.052 - k * .031); l.rotation.x = -.35 - k * .15; g.add(l); } for (const s of [-1, 1]) { const l = new T.Mesh(caixa(.012, .02, .1, .005), tinta(7)); l.position.set(s * .089, .04, -.03); l.rotation.x = .3; g.add(l); } this.eixo.add(g); return g; });
     this.arma = null; this.nArma = -1; this.armas = []; this.fase = Math.random() * 6; this.estado = -1; this.troca = 0; this.dir = this.passo = 1; this.pRec = this.pBaixa = this.uD = 0; this.amassa = 0; this.noAr = false; this.pisca = Math.random() * 3; this.hx = 0;
@@ -454,17 +467,17 @@ export class Boneco {
     const nariz = peca(bola(.05, 12), matMasc, 0, -.055, -.362, false); nariz.scale.set(1, .9, .7); cb.add(nariz);
     for (const s of [-1, 1]) { const e = new T.Mesh(new T.TorusGeometry(.07, .009, 5, 14, Math.PI * 1.2), matMasc); e.position.set(s * .345, -.05, -.01); e.rotation.y = Math.PI / 2; cb.add(e); }
   }
-  paleto(cp) { // terno risca de giz, camisa, gravata, lapelas e lenço no bolso
-    const gt = suavizar(new T.LatheGeometry([[0, -.1], ...perfilT, [0, .465]].map(a => new T.Vector2(...a)), leve ? 14 : 24).toNonIndexed()), t = peca(gt, tinta(1), 0, 0, 0, matJunta); t.scale.z = FUNDO; cp.add(t);
-    cp.add(peca(tubo(.055, .2), tinta(3), 0, .5, 0, matJunta)); const quadril = peca(bola(.135, 18), tinta(4), 0, -.03, 0, matJunta); quadril.scale.set(1, .7, .86); cp.add(quadril);
-    const p = (f, m, nu, nv) => cp.add(new T.Mesh(pano(f, nu, nv), m)), V0 = .13, V1 = .45; // V0 a V1: abertura do paletó
-    p((u, v) => noPaleto(u * .62 * v, V0 + (V1 - V0) * v, .005), matTenis, 6, 6);
-    p((u, v) => { const w = v < .8 ? .012 + .024 * (1 - v / .8) : .012 + .018 * (v - .8) / .2, y = .155 + .27 * v, q = noPaleto(0, y, .017); return [u * w, y, q[2] + Math.abs(u) * .004]; }, matLuva, 2, 10); const no = peca(caixa(.042, .036, .028, .01), matLuva, 0, .42, -.13, false); cp.add(no); cp.add(peca(caixa(.056, .011, .012, .004), matOuro, 0, .28, noPaleto(0, .28, .021)[2], false));
-    for (const s of [-1, 1]) p((u, v) => { const y = V0 - .01 + (V1 - V0 + .01) * v, b = .62 * v, l = .05 + .42 * Math.min(1, v / .68) * (v > .68 ? 1 - (v - .68) * 1.7 : 1), k = s > 0 ? (u + 1) / 2 : (1 - u) / 2; return noPaleto(s * (b + l * k), y, .012); }, tinta(2), 4, 10);
-    for (const y of [.09, .0]) cp.add(peca(bola(.0135, 8), matOuro, ...noPaleto(.05, y, .004), false)); p((u, v) => noPaleto(.0 + u * .012, -.09 + .215 * v, .005), tinta(2), 1, 6); // botões e fecho
-    cp.add(peca(caixa(.062, .034, .014, .006), matTenis, ...noPaleto(.98, .285, .006), false)); cp.children.at(-1).rotation.y = -.9;
-    for (let i = 0; i < 16; i++) { const a = (i + .5) * Math.PI / 8, topo = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 1.1 ? .12 : .43; p((u, v) => noPaleto(a + u * .022, -.085 + (topo + .085) * v, .003), tinta(7), 1, 7); }
-    for (const s of [-1, 1]) { const g = peca(caixa(.085, .05, .02, .008), matTenis, s * .042, .45, -.078, matJunta); g.rotation.set(.5, s * -.45, s * -.35); cp.add(g); const o = peca(bola(.076, 14), tinta(1), s * .134, .365, 0, matJunta); o.scale.set(1.05, .82, .95); cp.add(o); } // colarinho e ombreiras
+  jaqueta(cp, cabelo) { // puffer curta e aberta, camiseta comprida e corrente
+    const p = (f, m, nu, nv, borda) => { const o = borda ? peca(pano(f, nu, nv), m, 0, 0, 0, borda) : new T.Mesh(pano(f, nu, nv), m); cp.add(o); return o; };
+    const gt = new T.LatheGeometry([[0, -.09], ...perfilC, [0, .46]].map(a => new T.Vector2(...a)), leve ? 14 : 22), t = peca(gt, matTenis, 0, 0, 0, matJunta); t.scale.z = FUNDO; cp.add(t);
+    cp.add(peca(tubo(.055, .2), tinta(3), 0, .5, 0, matJunta)); const quadril = peca(bola(.14, 18), tinta(4), 0, -.05, 0, matJunta); quadril.scale.set(1, .7, .88); cp.add(quadril);
+    p((u, v) => { const y = -.03 + .48 * v; return noTronco(perfilJ, Math.PI + u * (Math.PI - ABRE), y, gomo(y)); }, tinta(1), leve ? 14 : 26, leve ? 15 : 30, matJunta);
+    for (const s of [-1, 1]) p((u, v) => { const y = -.035 + .47 * v; return noTronco(perfilJ, s * ABRE + u * .055, y, gomo(y) * .6 + .011); }, tinta(2), 2, 12); // zíper
+    p((u, v) => noTronco(perfilJ, Math.PI + u * (Math.PI - ABRE), -.045 + .035 * v, .012), tinta(2), leve ? 14 : 24, 1);
+    const gola = peca(new T.TorusGeometry(.112, .036, 8, 20, Math.PI * 2 - 1.5), tinta(1), 0, .425, .012, matJunta); gola.rotation.set(Math.PI / 2 + .16, 0, Math.PI / 2 - (Math.PI * 2 - 1.5) / 2); cp.add(gola); if (cabelo !== 3) { const capuz = peca(bola(.13, 16), tinta(2), 0, .385, .135, matJunta); capuz.scale.set(1.08, .62, .5); cp.add(capuz); }
+    for (const s of [-1, 1]) { const o = peca(bola(.08, 14), tinta(1), s * .138, .36, 0, matJunta); o.scale.set(1.05, .85, .98); cp.add(o); p((u, v) => noTronco(perfilJ, s * (1.02 + v * .16) + u * .025, .02 + v * .1, .021), tinta(2), 1, 3); } // ombro e bolso
+    const N = 17, elo = i => { const u = i / (N - 1) * 2 - 1; return noTronco(perfilC, u * .72, .4 - .2 * (1 - Math.abs(u) ** 2.2), .013); }; for (let i = 0; i < N; i++) { const o = peca(bola(.0145, 8), matOuro, ...elo(i), false); cp.add(o); }
+    const [mx, my, mz] = noTronco(perfilC, 0, .165, .016), med = peca(tubo(.042, .016, .042, 16), matOuro, mx, my, mz, false); med.rotation.x = Math.PI / 2; cp.add(med); for (const [x, y, r] of [[-.013, -.004, .015], [.013, -.006, .015], [0, .012, .017], [0, -.014, .011]]) cp.add(peca(bola(r, 8), brilho, x, my + y, mz - .01, false)); // medalhão de pipoca
   }
   bandana(cb) { // a máscara do gângster
     cb.add(peca(pano((u, v) => naBandana(u, v), leve ? 12 : 24, leve ? 5 : 9), matBand));
@@ -472,20 +485,21 @@ export class Boneco {
     for (const [v, n, d] of [[.86, 7, .26], [.62, 6, .25], [.4, 3, .24]]) for (let i = 0; i < n; i++) { const g = new T.Mesh(caixa(.026, .026, .008, .002), brilho); g.position.set(...naBandana((i - (n - 1) / 2) * d, v, .003)); g.lookAt(g.position.x * 2, g.position.y, g.position.z * 2); g.rotateZ(Math.PI / 4); cb.add(g); } // losangos brancos
     const L = Math.PI * 2 - 2.6, f = peca(new T.TorusGeometry(.35, .028, 6, 22, L), matBand, 0, -.09, 0); f.rotation.set(Math.PI / 2, 0, Math.PI / 2 - L / 2); f.scale.set(1, 1, 1.7); cb.add(f, peca(bola(.055, 12), matBand, 0, -.08, .37));
   }
-  riscas() { // riscas de giz na manga e na calça, punho branco e abotoadura
-    for (const m of [this.bD, this.bE]) { for (let k = 0; k < 5; k++) { m.a.add(new T.Mesh(risca(.062, .052, 1, k * 1.257), tinta(7))); m.b.add(new T.Mesh(risca(.052, .046, .9, k * 1.257), tinta(7))); } m.b.add(peca(tubo(.051, .11, .052, 14), matTenis, 0, .38, 0, matJunta), peca(bola(.012, 8), matOuro, .05, .4, 0, false)); }
-    for (const m of this.pn) { for (let k = 0; k < 5; k++) { m.a.add(new T.Mesh(risca(.077, .062, 1, k * 1.257), tinta(1))); m.b.add(new T.Mesh(risca(.062, .052, .9, k * 1.257), tinta(1))); } m.b.add(peca(tubo(.059, .08, .061, 14), tinta(4), 0, .33, 0, matJunta)); }
+  detalhes() { // punho da jaqueta, relógio, bolso cargo e barra larga da calça
+    for (const m of [this.bD, this.bE]) m.b.add(peca(tubo(.056, .1, .055, 14), tinta(2), 0, .4, 0, matJunta)); this.bE.b.add(peca(tubo(.0585, .035, .0585, 14), matOuro, 0, .46, 0, false));
+    this.pn.forEach((m, i) => { const s = i ? 1 : -1; m.a.add(peca(caixa(.03, .36, .1, .01), tinta(4), s * .078, .22, 0, matJunta), peca(caixa(.036, .09, .106, .01), matPreto, s * .079, .06, 0, false)); m.b.add(peca(tubo(.082, .11, .08, 14), tinta(4), 0, .2, 0, matJunta), peca(tubo(.086, .1, .082, 14), tinta(4), 0, .31, 0, matJunta)); });
   }
-  sapato() { // bicolor, de bico fino e salto
+  sapato() { // tênis de cano alto e sola grossa
     const g = new T.Group(), f = (geo, m, x, y, z, sx, sy, sz, b = matJunta) => { const o = peca(geo, m, x, y, z, b); o.scale.set(sx, sy, sz); g.add(o); };
-    f(bola(.1, 16), matLuva, 0, .012, -.05, .8, .5, 1.5); f(bola(.1, 16), matTenis, 0, .034, -.02, .78, .62, 1.12); f(bola(.075, 14), matLuva, 0, .024, -.145, .86, .6, .85, false); f(caixa(.115, .04, .08, .01), matLuva, 0, -.022, .05, 1, 1, 1);
-    for (let k = 0; k < 3; k++) { const l = new T.Mesh(caixa(.05, .009, .012, .003), matLuva); l.position.set(0, .097 - k * .008, -.035 - k * .025); l.rotation.x = -.3 - k * .12; g.add(l); }
+    f(caixa(.165, .05, .285, .024), matTenis, 0, -.018, -.045, 1, 1, 1); f(caixa(.169, .013, .289, .006), tinta(1), 0, -.012, -.045, 1, 1, 1, false); f(bola(.1, 16), matPreto, 0, .036, -.05, .8, .66, 1.36); f(bola(.07, 12), matTenis, 0, .022, -.135, 1.04, .72, .8, false); f(tubo(.066, .07, .068, 14), matPreto, 0, .07, .015, 1, 1, 1); f(rosca(.064, .014, 14), tinta(1), 0, .102, .012, 1, 1, 1, false); g.children.at(-1).rotation.x = Math.PI / 2;
+    f(caixa(.055, .06, .03, .01), matTenis, 0, .088, -.06, 1, 1, 1, false); g.children.at(-1).rotation.x = -.35; for (let k = 0; k < 3; k++) { const l = new T.Mesh(caixa(.075 - k * .006, .012, .016, .005), brilho); l.position.set(0, .104 - k * .014, -.062 - k * .026); l.rotation.x = -.4 - k * .1; g.add(l); }
+    for (const s of [-1, 1]) f(caixa(.012, .024, .095, .005), tinta(1), s * .077, .045, -.03, 1, 1, 1, false);
     this.eixo.add(g); return g;
   }
-  setCor(cor) { this.cor = cor; const p = this.paleta; p[1].set(cor); p[2].copy(escurece(cor, .6)); p[7].set(cor).lerp(new T.Color('#ffffff'), .62); p[4].set(['#5566ff', '#3b3650'].includes(cor) ? '#8f8a80' : '#3b4266'); if (this.P === CORPOS[1]) p[4].copy(escurece(cor, .38)); }
+  setCor(cor) { this.cor = cor; const p = this.paleta; p[1].set(cor); p[2].copy(escurece(cor, .6)); p[7].set(cor).lerp(new T.Color('#ffffff'), .62); p[4].set(['#5566ff', '#3b3650'].includes(cor) ? '#8f8a80' : '#3b4266'); }
   setVisual(v) { // cabelo + 6 * pele + 30 * corpo
-    this.visual = v; const h = v % 6, c = corpoDe(v), k = this.molde = h + 6 * c, p = this.paleta, P = this.P = CORPOS[c]; this.cabeca.position.y = P.cabY; this.cabeca.scale.setScalar(P.cab); this.bD.L = this.bE.L = P.braco; for (const m of this.pn) m.L = P.perna; this.setCor(this.cor); p[3].set(PELES[peleDe(v)]); p[6].set(['#3f8fd0', '#4fa35a', '#8a5a2c', '#5a3a22', '#7a4a1e'][peleDe(v)]); p[5].set(c ? CAB_GANGSTER[h] : h === 1 ? '#5a3550' : CAB[h]).multiplyScalar(.75);
-    geoCorpo[k] ||= [false, true].map(l => { leve = l; const m = new Boneco('#fff', c, true); m.cabelo.add(c ? cabeloGangster(h) : fazCabelo(h, '@1')); const g = juntaPecas(m.nos); g.boundingSphere = new T.Sphere(V(0, .8, 0), 1.3); leve = false; return g; }); // de perto e de longe
+    this.visual = v; const h = v % 6, c = corpoDe(v), k = this.molde = h + 6 * c, p = this.paleta, P = this.P = CORPOS[c]; this.cabeca.position.y = P.cabY; this.cabeca.scale.setScalar(P.cab); this.bD.L = this.bE.L = P.braco; for (const m of this.pn) m.L = P.perna; this.setCor(this.cor); p[3].set(PELES[peleDe(v)]); p[6].set(['#3f8fd0', '#4fa35a', '#8a5a2c', '#5a3a22', '#7a4a1e'][peleDe(v)]); p[5].set(c ? CAB_RUA[h] : h === 1 ? '#5a3550' : CAB[h]).multiplyScalar(.75);
+    geoCorpo[k] ||= [false, true].map(l => { leve = l; const m = new Boneco('#fff', c, true, h); m.cabelo.add(c ? cabeloRua(h) : fazCabelo(h, '@1')); const g = juntaPecas(m.nos); g.boundingSphere = new T.Sphere(V(0, .8, 0), 1.3); leve = false; return g; }); // de perto e de longe
     if (this.u) this.detalhe(this.longe); else { this.u = new Unido(this.nos, this.pais, geoCorpo[k][0], this.paleta); this.raiz.add(this.u.malha, this.u.borda); this.u.poe(); }
   }
   detalhe(longe) { this.longe = longe; this.u.malha.geometry = this.u.borda.geometry = geoCorpo[this.molde][longe ? 1 : 0]; }

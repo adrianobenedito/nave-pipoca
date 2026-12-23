@@ -1,12 +1,12 @@
 import * as T from './vendor/three.module.min.js';
 import * as M from './mapa.js';
-import { nevoa, pinceladas, Boneco, ARMAS, CORES, CORPOS, corpoDe, peleDe, risca, LUVA, PELES, TINTA, fazArma, animaArma, esqueceFormas, Pecas, bola, caixa, tubo, toon, matVert, matContorno, suavizar } from './arte.js';
+import { nevoa, pinceladas, Boneco, ARMAS, CORES, CORPOS, corpoDe, peleDe, gomos, PELES, TINTA, fazArma, animaArma, esqueceFormas, Pecas, bola, caixa, tubo, toon, matVert, matContorno, suavizar } from './arte.js';
 import * as Som from './som.js';
 import * as Hud from './hud.js';
 import { SemRede, SalaClaude, SalaMista } from './rede.js';
 
 const $ = i => document.getElementById(i), PI = Math.PI, rnd = (a, b) => a + Math.random() * (b - a), lim = (v, a, b) => Math.max(a, Math.min(b, v));
-const TESTE = location.hash === '#teste', META = 15, VOLTA = 3.2, MAXBOTS = 7, VERSAO = 8, RAIO = .4, ALT = 1.5, OLHO = 1.32, VEL = 6.8, LX = 47 * M.C, LZ = 30 * M.C; // LX, LZ: maior mapa que a rede aceita, em metros
+const TESTE = location.hash === '#teste', META = 15, VOLTA = 3.2, MAXBOTS = 7, VERSAO = 9, RAIO = .4, ALT = 1.5, OLHO = 1.32, VEL = 6.8, LX = 47 * M.C, LZ = 30 * M.C; // LX, LZ: maior mapa que a rede aceita, em metros
 const EU = Math.random().toString(36).slice(2, 9).padEnd(7, '0');
 const NOMES = ['Parafuso', 'Dona Fusível', 'Capitão Miojo', 'Tia Marte', 'Robô Zé', 'Pão de Queijo', 'Pixelino', 'Seu Cometa'];
 const guarda = (k, v) => { try { if (v === undefined) return localStorage.getItem('nave.' + k); localStorage.setItem('nave.' + k, v); } catch (e) { return null; } };
@@ -855,8 +855,8 @@ function hudBomba() {
 
 // ---------- arma na mão ----------
 const vm = new T.Group(); cena2.add(vm); let vmArma = null, vmN = -1, coice = 0, subida = 0, sobe = 1; const balanco = { x: 0, y: 0 };
-const braco = () => { const v = eu ? visto().visual : cfg.visual, terno = corpoDe(v), cr = corMao(), c2 = terno ? '#fff6e6' : new T.Color(cr).multiplyScalar(.6), c3 = new T.Color(cr).lerp(new T.Color('#ffffff'), .62), pele = terno ? LUVA : PELES[peleDe(v)], p = new Pecas().add(bola(.056, 16), pele, 0, 0, 0, 0, 0, 0, 1, .95, 1.15).add(tubo(.062, .055), c2, 0, -.025, .06, PI / 2 + .5).add(tubo(.062, .9, .11), cr, 0, -.24, .45, PI / 2 + .5);
-  for (let i = 0; i < 4; i++) p.add(bola(.0195, 10), pele, -.043 + i * .0285, .012 - Math.abs(i - 1.5) * .006, -.052 + Math.abs(i - 1.5) * .007, .5, 0, 0, .8, 1.5, 1.15); if (terno) for (let i = 0; i < 9; i++) p.add(risca(.062, .11, .9, i * .698, .003), c3, 0, -.24, .45, PI / 2 + .5); else for (const y of [.16, .23]) p.add(tubo(.0665 + y * .05, .03, .0685 + y * .05, 20), c3, 0, -.012 - y * .479, .0 + y * .878 + .03, PI / 2 + .5); return p.malha(); }; // dedos e listras da manga
+const braco = () => { const v = eu ? visto().visual : cfg.visual, puffer = corpoDe(v), cr = corMao(), c2 = new T.Color(cr).multiplyScalar(.6), c3 = new T.Color(cr).lerp(new T.Color('#ffffff'), .62), pele = PELES[peleDe(v)], p = new Pecas().add(bola(.056, 16), pele, 0, 0, 0, 0, 0, 0, 1, .95, 1.15).add(tubo(.062, .055), c2, 0, -.025, .06, PI / 2 + .5).add(tubo(.062, .9, .11), cr, 0, -.24, .45, PI / 2 + .5);
+  for (let i = 0; i < 4; i++) p.add(bola(.0195, 10), pele, -.043 + i * .0285, .012 - Math.abs(i - 1.5) * .006, -.052 + Math.abs(i - 1.5) * .007, .5, 0, 0, .8, 1.5, 1.15); if (puffer) p.add(gomos(.06, .108, .9, 7, .014, 20), cr, 0, -.24, .45, PI / 2 + .5); else for (const y of [.16, .23]) p.add(tubo(.0665 + y * .05, .03, .0685 + y * .05, 20), c3, 0, -.012 - y * .479, .0 + y * .878 + .03, PI / 2 + .5); return p.malha(); }; // dedos e listras da manga
 // depois de morrer, 'olhado' é o jogador por cujos olhos se vê; no modo bomba só gente do próprio time
 let olhado = null, antesDele = null; const visto = () => olhado || eu, mirando = e => e === eu ? zoom : e.meu ? !!(e.bot && e.alvo && ARMAS[e.w].luneta && !e.rec) : !!e.zoom;
 const assistiveis = () => [...ents.values()].filter(e => e !== eu && !e.morto && (!modoB() || e.time === eu.time)).sort((a, b) => a.id < b.id ? -1 : 1);
