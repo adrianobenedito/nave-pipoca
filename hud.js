@@ -1,5 +1,5 @@
 // O que aparece na tela durante a partida. Recebe valores prontos do jogo.js e só mexe na página quando algum deles muda.
-import { ARMAS, CORES } from './arte.js';
+import { ARMAS, FACAS, CORES } from './arte.js';
 
 const $ = i => document.getElementById(i), NS = 'http://www.w3.org/2000/svg', calmo = matchMedia('(prefers-reduced-motion:reduce)');
 const escritos = new Map();
@@ -9,15 +9,15 @@ export const mostra = (id, on) => muda('m:' + id, !!on, v => { $(id).hidden = !v
 const cria = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
 const figura = id => { const s = document.createElementNS(NS, 'svg'), u = document.createElementNS(NS, 'use'); u.setAttribute('href', '#' + id); s.setAttribute('aria-hidden', 'true'); s.append(u); return s; };
 const pulo = (e, k = 1.25, ms = 180) => { if (!calmo.matches) e.animate([{ transform: `scale(${k})` }, { transform: 'none' }], { duration: ms, easing: 'ease-out' }); };
-const perfil = w => { const e = cria('span', 'perfil'); e.style.setProperty('--g', `var(--g${w})`); return e; };
+const perfil = (w, f = 0) => { const e = cria('span', 'perfil'); e.style.setProperty('--g', `var(--g${ARMAS[w].faca ? 'f' + f : w})`); return e; };
 
-// o contorno de cada arma vira uma máscara, que o CSS pinta da cor que quiser
-export function perfis(retratos) {
-  retratos.forEach((cv, i) => {
+// f: qual faca. O contorno de cada arma vira uma máscara, que o CSS pinta da cor que quiser
+export function perfis(armas, facas) { // retratos com fundo rosa puro
+  for (const [cv, i] of [...armas.map((c, i) => [c, i]), ...facas.map((c, i) => [c, 'f' + i])]) {
     const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; const x = c.getContext('2d'); x.drawImage(cv, 0, 0);
-    const d = x.getImageData(0, 0, c.width, c.height), p = d.data; for (let k = 0; k < p.length; k += 4) p[k + 3] = Math.max(0, Math.min(255, (250 - Math.min(p[k], p[k + 1], p[k + 2])) * 6));
+    const d = x.getImageData(0, 0, c.width, c.height), p = d.data; for (let k = 0; k < p.length; k += 4) p[k + 3] = Math.max(0, Math.min(255, (300 - Math.min(p[k], p[k + 2]) + p[k + 1] * 2 - 90) * 4));
     x.putImageData(d, 0, 0); $('hud').style.setProperty('--g' + i, `url(${c.toDataURL()})`);
-  });
+  }
 }
 
 // ---------- vida: o balde perde uma pipoca a cada 10 pontos ----------
@@ -29,10 +29,10 @@ export function vida(hp, avental, luva) {
 }
 
 // ---------- arma, munição e granadas ----------
-export function arma({ w, kit, mun, rec, pip }) {
+export function arma({ w, kit, mun, rec, pip, faca }) {
   const a = ARMAS[w], recarrega = rec >= 0;
-  muda('kit', kit.join() + '/' + w, () => $('slots').replaceChildren(...kit.map((k, i) => { const s = cria('div', k === w ? 'on' : ''); s.style.setProperty('--c', ARMAS[k].cor); s.append(cria('kbd', '', i + 1), perfil(k)); return s; })));
-  poeTx('an', recarrega ? 'Recarregando' : a.nome); muda('faca', !!a.faca, f => { $('arma').classList.toggle('faca', f); });
+  muda('kit', kit.join() + '/' + w + '/' + faca, () => $('slots').replaceChildren(...kit.map((k, i) => { const s = cria('div', k === w ? 'on' : ''); s.style.setProperty('--c', ARMAS[k].cor); s.append(cria('kbd', '', i + 1), perfil(k, faca)); return s; })));
+  poeTx('an', recarrega ? 'Recarregando' : a.faca ? FACAS[faca].nome : a.nome); muda('faca', !!a.faca, f => { $('arma').classList.toggle('faca', f); });
   if (a.faca) return granadas(pip);
   muda('mun', w + '/' + mun, () => { $('mun').textContent = mun; $('pente').textContent = a.pente; $('arma').classList.toggle('acaba', mun <= Math.ceil(a.pente * .25)); });
   muda('pente', a.pente, n => $('balas').style.setProperty('--n', n)); muda('recarrega', recarrega, r => $('arma').classList.toggle('rec', r));
@@ -56,7 +56,7 @@ export function times(i, gente, eu) { // uma cabecinha por jogador; quem morreu 
 // ---------- avisos ----------
 export function morte({ q, e, w, cab, eu, cor }) { // quem, com que arma, em quem
   const f = cria('div', q === eu && e !== eu ? 'minha' : e === eu ? 'meu' : ''), nome = p => { const s = cria('b', '', p.nome); s.style.setProperty('--c', CORES[cor(p)]); return s; };
-  if (q && q !== e) { f.append(nome(q), perfil(w)); if (cab) f.append(figura('alvinho')); f.append(nome(e)); } else f.append(nome(e), cria('span', '', q === undefined ? 'foi pego pela bomba' : 'se estourou'));
+  if (q && q !== e) { f.append(nome(q), perfil(w, q.faca)); if (cab) f.append(figura('alvinho')); f.append(nome(e)); } else f.append(nome(e), cria('span', '', q === undefined ? 'foi pego pela bomba' : 'se estourou'));
   $('feed').append(f); while ($('feed').children.length > 5) $('feed').firstChild.remove(); setTimeout(() => f.remove(), 5000);
 }
 export function aviso(t, s, tipo = '') {

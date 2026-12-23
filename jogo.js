@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import * as M from './mapa.js';
-import { nevoa, pinceladas, Boneco, ARMAS, CORES, CORPOS, corpoDe, peleDe, gomos, PELES, TINTA, fazArma, animaArma, esqueceFormas, Pecas, bola, caixa, tubo, toon, matVert, matContorno, suavizar } from './arte.js';
+import { nevoa, pinceladas, Boneco, ARMAS, FACAS, Punho, CORES, CORPOS, corpoDe, peleDe, gomos, PELES, TINTA, fazArma, animaArma, esqueceFormas, Pecas, bola, caixa, tubo, toon, matVert, matContorno, suavizar } from './arte.js';
 import * as Som from './som.js';
 import * as Hud from './hud.js';
 import { SemRede, SalaClaude, SalaMista } from './rede.js';
@@ -12,7 +12,7 @@ const NOMES = ['Parafuso', 'Dona Fusível', 'Capitão Miojo', 'Tia Marte', 'Rob�
 const guarda = (k, v) => { try { if (v === undefined) return localStorage.getItem('nave.' + k); localStorage.setItem('nave.' + k, v); } catch (e) { return null; } };
 const cfg = {
   nome: guarda('nome') || 'Tripulante ' + Math.floor(rnd(10, 99)), modo: guarda('modo') === '1' ? 1 : 0, cor: lim(+(guarda('cor') ?? 5) || 0, 0, CORES.length - 1),
-  visual: lim(+(guarda('visual') ?? 6) || 0, 0, 30 * CORPOS.length - 1) | 0, sens: +(guarda('sens') || 1) || 1, direto: guarda('direto') !== '0', nbots: lim(+(guarda('nbots') ?? 4) || 0, 0, 7) | 0, cheia: guarda('cheia') !== '0', suave: guarda('suave') === '1', quali: lim(+(guarda('quali') || 0) || 0, 0, 3) | 0, armas: [1, 0, 5], mapa: lim(+(guarda('mapa') || 0) || 0, 0, M.MAPAS.length - 1) | 0, nivel: lim(+(guarda('nivel') || 0) || 0, 0, 3) | 0
+  visual: lim(+(guarda('visual') ?? 6) || 0, 0, 30 * CORPOS.length - 1) | 0, sens: +(guarda('sens') || 1) || 1, direto: guarda('direto') !== '0', nbots: lim(+(guarda('nbots') ?? 4) || 0, 0, 7) | 0, cheia: guarda('cheia') !== '0', suave: guarda('suave') === '1', quali: lim(+(guarda('quali') || 0) || 0, 0, 3) | 0, armas: [1, 0, 5], faca: lim(+(guarda('faca') || 0) || 0, 0, FACAS.length - 1) | 0, mapa: lim(+(guarda('mapa') || 0) || 0, 0, M.MAPAS.length - 1) | 0, nivel: lim(+(guarda('nivel') || 0) || 0, 0, 3) | 0
 };
 // robôs: fração do dano, reação (s), erro de mira, giro (rad/s), pausa entre rajadas, passo, alcance da visão (m)
 const NIVEIS = [
@@ -92,7 +92,7 @@ const ev = (...a) => { eventos.push({ t: performance.now(), e: [++seq, ...a] });
 function cortaEv(l, f, max = 0) { const i = l.findIndex(x => !'hxqdf'.includes(f(x)[1])); if (i >= 0) l.splice(i, 1); else if (l.length > max) l.shift(); }
 class Ent {
   constructor(id, meu, nome, cor, visual) {
-    Object.assign(this, { kit: [1, 0, 5], id, meu, nome, cor, visual, x: 49, y: 0, z: 17, vx: 0, vy: 0, vz: 0, yaw: 0, pit: 0, hp: 100, w: 1, mun: ARMAS.map(a => a.pente), prox: 0, rec: 0, k: 0, d: 0, morto: 0, prot: 0, chao: true, danca: false, tiro: 0, dor: 0, levou: -99, atirou: -99, duto: 0, corre: false, desliza: false, agacha: false, deslAte: 0, deslPode: 0, po: 0, vel: 0, frente: 0, lado: 0, snaps: [], passo: 0, time: 0, corT: cor, usa: false, milho: 0, avental: 0, luva: false, pip: [0, 0], cego: 0 });
+    Object.assign(this, { kit: [1, 0, 5], id, meu, nome, cor, visual, x: 49, y: 0, z: 17, vx: 0, vy: 0, vz: 0, yaw: 0, pit: 0, hp: 100, w: 1, mun: ARMAS.map(a => a.pente), prox: 0, rec: 0, k: 0, d: 0, morto: 0, prot: 0, chao: true, danca: false, tiro: 0, dor: 0, levou: -99, atirou: -99, duto: 0, corre: false, desliza: false, agacha: false, deslAte: 0, deslPode: 0, po: 0, vel: 0, frente: 0, lado: 0, snaps: [], passo: 0, time: 0, corT: cor, usa: false, milho: 0, avental: 0, luva: false, pip: [0, 0], cego: 0, faca: 0, golpes: 1, exibe: 0 });
     this.b = new Boneco(CORES[cor], visual); this.b.setArma(1); cena.add(this.b.raiz);
     this.sombra = new T.Mesh(gSombra, mSombra); cena.add(this.sombra);
     if (id !== EU + '.0') { this.tag = new T.Sprite(new T.SpriteMaterial({ map: texto(nome, '#ffffff', 12), depthWrite: false })); this.tag.scale.set(.26 * this.tag.material.map.razao, .26, 1); this.tag.position.y = corpoDe(visual) ? 2.12 : 1.98; this.b.raiz.add(this.tag); }
@@ -152,8 +152,8 @@ function boca(e) {
   const d = dirDe(e.yaw, e.pit); return new T.Vector3(e.x + Math.cos(e.yaw) * .26 + d.x * .8, e.y + .74 + d.y * .8, e.z - Math.sin(e.yaw) * .26 + d.z * .8);
 }
 function clarao(e, w, fins) {
-  const a = ARMAS[w], b = boca(e); e.tiro = 1; somEm(a.som, e.x, e.z, .9);
-  if (a.faca) { if (e !== visto()) fala(a.fala, b.x, b.y + .35, b.z, a.cor, .4, .4); return; } e.atirou = relogio;
+  const a = ARMAS[w], b = boca(e); e.tiro = 1; somEm(a.faca ? FACAS[e.faca].som : a.som, e.x, e.z, .9);
+  if (a.faca) { e.golpes++; e.exibe = 0; if (e !== visto()) fala(FACAS[e.faca].fala, b.x, b.y + .35, b.z, FACAS[e.faca].cor, .4, .4); return; } e.atirou = relogio;
   nuvem(b.x, b.y, b.z, 3, ['#fff', a.cor], 1.2, .06, .12, 0);
   for (const f of fins) { traco(b, f, a.cor, w === 4 ? .05 : w === 1 ? .03 : .022); nuvem(f.x, f.y, f.z, w === 2 ? 2 : 4, ['#fff', a.cor], 2, .06, .25); }
   if (a.capsula) particula(b.x - (b.x - e.x) * .5, b.y, b.z - (b.z - e.z) * .5, Math.cos(e.yaw) * rnd(1.5, 2.5), rnd(2, 3), -Math.sin(e.yaw) * rnd(1.5, 2.5), .03, .8, '#e8b53a');
@@ -508,8 +508,8 @@ let rede = new SemRede(), codigo = ''; const pares = new Map();
 const nu = (v, a, b) => { v = +v; return v === v ? lim(v, a, b) : 0; };
 function estado() {
   const s = { i: EU, a: jogando && !document.hidden ? 1 : 0, r: rodada, n: cfg.nome, z: VERSAO }; if (partida) { s.g = [partida.id, partida.nome, partida.modo]; if (modoB() && pl) s.j = escPl(); s.c = [conf.n, conf.nivel, conf.v, conf.t, conf.q]; } if (voto) s.o = [voto.m, voto.v, voto.t, voto.q]; if (votando() && meuVoto >= 0) s.b = [rodada, meuVoto]; if (!s.a) return s; const l = [...ents.values()].filter(e => e.meu), ag = performance.now();
-  s.m = l.map(e => [e.id.split('.')[1] | 0, e.nome, e.cor, e.visual, e.time, ARMAS[e.w].faca ? 0 : e.mun[e.w], Math.ceil(e.avental), e.kit.join(''), ...e.pip]);
-  s.e = l.map(e => [e.id.split('.')[1] | 0, +e.x.toFixed(2), +e.y.toFixed(2), +e.z.toFixed(2), +(e.yaw % (2 * PI)).toFixed(3), +e.pit.toFixed(3), (e.chao ? 1 : 0) | (e.danca ? 2 : 0) | (e.morto ? 4 : 0) | (e.rec ? 8 : 0) | (relogio < e.prot ? 16 : 0) | (e.corre ? 32 : 0) | (e.desliza ? 64 : 0) | (e.agacha ? 128 : 0) | (e.usa ? 256 : 0) | (e.luva ? 512 : 0) | (mirando(e) ? 4096 : 0), Math.ceil(e.hp), e.w, e.k, e.d, e.milho]);
+  s.m = l.map(e => [e.id.split('.')[1] | 0, e.nome, e.cor, e.visual, e.time, ARMAS[e.w].faca ? 0 : e.mun[e.w], Math.ceil(e.avental), e.kit.join(''), ...e.pip, e.faca]);
+  s.e = l.map(e => [e.id.split('.')[1] | 0, +e.x.toFixed(2), +e.y.toFixed(2), +e.z.toFixed(2), +(e.yaw % (2 * PI)).toFixed(3), +e.pit.toFixed(3), (e.chao ? 1 : 0) | (e.danca ? 2 : 0) | (e.morto ? 4 : 0) | (e.rec ? 8 : 0) | (relogio < e.prot ? 16 : 0) | (e.corre ? 32 : 0) | (e.desliza ? 64 : 0) | (e.agacha ? 128 : 0) | (e.usa ? 256 : 0) | (e.luva ? 512 : 0) | (mirando(e) ? 4096 : 0) | (exibindo(e) >= 0 ? 8192 : 0), Math.ceil(e.hp), e.w, e.k, e.d, e.milho]);
   if (soltas.length) s.w = soltas.map(i => [i.id, i.w, i.mun, +i.x.toFixed(1), +i.y.toFixed(1), +i.z.toFixed(1), i.de]);
   const fu = [...fumacas].filter(([, f]) => f.minha); if (fu.length) s.f = fu.map(([id, f]) => [id, +f.x.toFixed(1), +f.y0.toFixed(1), +f.z.toFixed(1), +f.t.toFixed(1), fase()]);
   s.h = Math.round(ag); s.l = Math.round(ag - passoEm); s.k = horas(ag);
@@ -528,7 +528,7 @@ function recebe() {
       if (o && (o.nome !== nome || o.cor !== cor || o.visual !== ch)) { o.some(); o = null; } if (!o) o = new Ent(id, false, nome, cor, ch); poeTime(o, m[4] === 1 ? 1 : 0);
       const f = e[6] | 0, us = o.snaps[o.snaps.length - 1]; o.atraso = p.atraso; o.alvoAtraso = p.alvoAtraso; if (!us || quando > us.t) o.snaps.push({ f, t: quando, x: nu(e[1], 0, LX), y: nu(e[2], 0, 20), z: nu(e[3], 0, LZ), yaw: nu(e[4], -7, 7), pit: nu(e[5], -1.6, 1.6) }); if (o.snaps.length > 20) o.snaps.shift();
       o.usa = !!(f & 256); if (f & 8) o.rec ||= relogio + ARMAS[o.w].rec; else o.rec = 0; o.prot = f & 16 ? relogio + .3 : 0; if (f & 4) { o.morto ||= relogio; } else if (o.morto && relogio - o.morto > .5) { o.morto = 0; o.snaps.splice(0, o.snaps.length - 1); }
-      o.hp = nu(e[7], 0, 100); o.w = nu(e[8], 0, ARMAS.length - 1) | 0; o.k = nu(e[9], 0, 999) | 0; o.d = nu(e[10], 0, 999) | 0; o.milho = nu(e[11], 0, MILHO_MAX) | 0; o.luva = !!(f & 512); o.zoom = !!(f & 4096); o.mun[o.w] = nu(m[5], 0, 99) | 0; o.avental = nu(m[6], 0, 100) | 0; o.pip = [nu(m[8], 0, 9) | 0, nu(m[9], 0, 9) | 0]; if (m[7]) o.kit = [...String(m[7])].map(Number).filter(i => ARMAS[i]).slice(0, 3);
+      o.hp = nu(e[7], 0, 100); o.w = nu(e[8], 0, ARMAS.length - 1) | 0; o.k = nu(e[9], 0, 999) | 0; o.d = nu(e[10], 0, 999) | 0; o.milho = nu(e[11], 0, MILHO_MAX) | 0; o.luva = !!(f & 512); o.zoom = !!(f & 4096); o.faca = nu(m[10], 0, FACAS.length - 1) | 0; if (f & 8192) o.exibe ||= relogio; else o.exibe = 0; o.mun[o.w] = nu(m[5], 0, 99) | 0; o.avental = nu(m[6], 0, 100) | 0; o.pip = [nu(m[8], 0, 9) | 0, nu(m[9], 0, 9) | 0]; if (m[7]) o.kit = [...String(m[7])].map(Number).filter(i => ARMAS[i]).slice(0, 3);
     }
     for (const e of [...ents.values()]) if (e.id.startsWith(s.i + '.') && !tem.has(e.id)) e.some();
     const v = (Array.isArray(s.v) ? s.v : []).slice(-60).filter(Array.isArray); if (p.seq < 0) p.seq = v.length ? v[v.length - 1][0] : 0; else { for (const x of v) if (x[0] > p.seq && x[1] === 'x' && String(x[2]).startsWith(s.i + '.')) anula(String(x[2]), nu(x[6], 0, 1e12)); for (const x of v) if (x[0] > p.seq) { p.seq = x[0]; evento(s.i, x); } }
@@ -567,7 +567,7 @@ let nb = 0;
 function ajustaBots() { // só um jogador (o de menor código) controla os robôs
   const at = [...pares].filter(([, p]) => p.a).map(([i]) => i), lider = at.every(i => EU < i), meus = [...ents.values()].filter(e => e.bot), q = lider ? conf.n : 0;
   while (meus.length > q) meus.pop().some();
-  while (meus.length < q) { const us = [...ents.values()].map(e => e.nome), nm = NOMES.filter(n => !us.includes(n)), cs = CORES.map((_, i) => i).filter(i => ![...ents.values()].some(e => e.cor === i)); const e = new Ent(EU + '.' + (1 + nb++ % 90), true, nm[Math.floor(rnd(0, nm.length))] || 'Robô', cs[Math.floor(rnd(0, cs.length))] ?? 0, Math.floor(rnd(0, 30 * CORPOS.length))); e.bot = true; if (modoB()) { e.time = -1; poeTime(e, doTime(0).length > doTime(1).length ? 1 : 0); } nasce(e); if (modoB()) { equipa(e, true); if (pl && pl.f) espera(e); } meus.push(e); }
+  while (meus.length < q) { const us = [...ents.values()].map(e => e.nome), nm = NOMES.filter(n => !us.includes(n)), cs = CORES.map((_, i) => i).filter(i => ![...ents.values()].some(e => e.cor === i)); const e = new Ent(EU + '.' + (1 + nb++ % 90), true, nm[Math.floor(rnd(0, nm.length))] || 'Robô', cs[Math.floor(rnd(0, cs.length))] ?? 0, Math.floor(rnd(0, 30 * CORPOS.length))); e.bot = true; e.faca = Math.floor(rnd(0, FACAS.length)); if (modoB()) { e.time = -1; poeTime(e, doTime(0).length > doTime(1).length ? 1 : 0); } nasce(e); if (modoB()) { equipa(e, true); if (pl && pl.f) espera(e); } meus.push(e); }
 }
 setInterval(() => { if (jogando) rede.publica(estado()); }, 70); setInterval(() => { if (!jogando) rede.publica(estado()); }, 700);
 
@@ -601,7 +601,7 @@ const lerPl = a => Array.isArray(a) ? { v: nu(a[0], 0, 1e9), n: nu(a[1], 1, 99) 
 const escPl = () => [pl.v, pl.n, pl.f, +pl.t.toFixed(1), ...pl.p, pl.inv, pl.s, +pl.x.toFixed(1), +pl.z.toFixed(1), pl.d, +pl.pg.toFixed(2), pl.pq, pl.m, pl.g || 0];
 const lidera = () => [...pares].every(([i, p]) => !p.a || EU < i);
 function poeTime(e, t) {
-  if (e.time === t && e.corT === corDe(e)) return; e.time = t; e.corT = corDe(e); e.b.setCor(CORES[e.corT]); if (e === eu) { vmN = -1; trocaVM(); }
+  if (e.time === t && e.corT === corDe(e)) return; e.time = t; e.corT = corDe(e); e.b.setCor(CORES[e.corT]); if (e === eu) { vmK = -1; trocaVM(); }
   if (e.tag) { const m = texto(e.nome, !modoB() || !eu ? '#ffffff' : amigos(e, eu) ? '#9dffcf' : '#ff9a9a', 12); e.tag.material.map = m; }
 }
 const doTime = t => [...ents.values()].filter(e => e.time === t), vivosDo = t => doTime(t).filter(e => !e.morto);
@@ -854,7 +854,11 @@ function hudBomba() {
 }
 
 // ---------- arma na mão ----------
-const vm = new T.Group(); cena2.add(vm); let vmArma = null, vmN = -1, coice = 0, subida = 0, sobe = 1; const balanco = { x: 0, y: 0 };
+// faca: segundos de exibição (tecla R), ou -1. Golpe, troca de arma, dança e bomba interrompem
+const exibindo = e => { if (!e.exibe) return -1; const t = relogio - e.exibe; if (e.morto || e.danca || e.usa || !ARMAS[e.w].faca || (e.meu && t >= FACAS[e.faca].exibe.dur)) { e.exibe = 0; return -1; } return t; };
+function exibe(e) { if (!ARMAS[e.w].faca || e.morto || e.danca || e.usa || e.tiro > 0 || exibindo(e) >= 0) return; e.exibe = relogio; if (e === eu) Som.toca(FACAS[e.faca].saque, .5); }
+const punho = new Punho(), somDeTroca = e => ARMAS[e.w].faca ? FACAS[e.faca].saque : 'recarga', chaveArma = (w, f) => ARMAS[w].faca ? ARMAS.length + f : w;
+const vm = new T.Group(); cena2.add(vm); let vmArma = null, vmN = -1, vmK = -1, pegou = 9, coice = 0, subida = 0, sobe = 1; const balanco = { x: 0, y: 0 };
 const braco = () => { const v = eu ? visto().visual : cfg.visual, corpo = CORPOS[corpoDe(v)], cr = corMao(), c2 = new T.Color(cr).multiplyScalar(.6), c3 = new T.Color(cr).lerp(new T.Color('#ffffff'), .62), pele = corpo.mao || PELES[peleDe(v)], p = new Pecas().add(bola(.056, 16), pele, 0, 0, 0, 0, 0, 0, 1, .95, 1.15); if (!corpo.manga) p.add(tubo(.062, .055), c2, 0, -.025, .06, PI / 2 + .5).add(tubo(.062, .9, .11), cr, 0, -.24, .45, PI / 2 + .5);
   for (let i = 0; i < 4; i++) p.add(bola(.0195, 10), pele, -.043 + i * .0285, .012 - Math.abs(i - 1.5) * .006, -.052 + Math.abs(i - 1.5) * .007, .5, 0, 0, .8, 1.5, 1.15); const naManga = (g, c) => p.add(g, c, 0, -.24, .45, PI / 2 + .5); if (corpo.manga) corpo.manga(naManga, { cr, c2, c3 }); else if (corpo === CORPOS[1]) p.add(gomos(.06, .108, .9, 7, .014, 20), cr, 0, -.24, .45, PI / 2 + .5); else for (const y of [.16, .23]) p.add(tubo(.0665 + y * .05, .03, .0685 + y * .05, 20), c3, 0, -.012 - y * .479, .0 + y * .878 + .03, PI / 2 + .5); return p.malha(); }; // dedos e listras da manga
 // depois de morrer, 'olhado' é o jogador por cujos olhos se vê; no modo bomba só gente do próprio time
@@ -863,11 +867,11 @@ const assistiveis = () => [...ents.values()].filter(e => e !== eu && !e.morto &&
 function escolheOlhado(passo = 0) {
   const antes = olhado; olhado = null;
   if (eu.morto && !fim && relogio - eu.morto > (modoB() ? 1.8 : 1.1)) { const l = assistiveis(), i = l.findIndex(e => e.id === eu.assiste); if (l.length) olhado = l[i < 0 ? 0 : (i + passo + l.length) % l.length]; }
-  if (olhado === antes) return; if (olhado) { eu.assiste = olhado.id; olhoY = olhado.y; olhado.tiroAnt = 1; limpaSetas(); marcaX = dorT = 0; antesDele = null; if (antes) Som.toca('recarga', .4); } vmN = -1; coice = 0; trocaVM();
+  if (olhado === antes) return; if (olhado) { eu.assiste = olhado.id; olhoY = olhado.y; olhado.tiroAnt = 1; limpaSetas(); marcaX = dorT = 0; antesDele = null; if (antes) Som.toca('recarga', .4); } vmK = -1; coice = 0; trocaVM();
 }
 function segueOlhado(v) { // sons e avisos do que ele faz, percebidos pela mudança de um quadro para o outro
-  const a = antesDele, n = antesDele = { w: v.w, rec: !!v.rec, chao: v.chao, kit: v.kit.join(''), milho: v.milho, desl: v.desliza, av: v.avental, luva: v.luva, pip: [...v.pip] }; if (!a) return;
-  if (n.w !== a.w) Som.toca('recarga', .5); else if (n.rec && !a.rec) Som.toca('recarga'); else if (!n.rec && a.rec) Som.toca('pronto'); if (a.chao && !n.chao) Som.toca('pulo', .8); else if (!a.chao && n.chao) Som.toca('chao', .8); if (n.desl && !a.desl && v.meu) Som.toca('desliza');
+  const a = antesDele, n = antesDele = { w: v.w, ex: exibindo(v) >= 0, rec: !!v.rec, chao: v.chao, kit: v.kit.join(''), milho: v.milho, desl: v.desliza, av: v.avental, luva: v.luva, pip: [...v.pip] }; if (!a) return;
+  if (n.w !== a.w) Som.toca(somDeTroca(v), .5); else if (n.ex && !a.ex) Som.toca(FACAS[v.faca].saque, .5); else if (n.rec && !a.rec) Som.toca('recarga'); else if (!n.rec && a.rec) Som.toca('pronto'); if (a.chao && !n.chao) Som.toca('pulo', .8); else if (!a.chao && n.chao) Som.toca('chao', .8); if (n.desl && !a.desl && v.meu) Som.toca('desliza');
   if (!modoB()) return; const diz = (t, c, y) => fala(t, v.x - Math.sin(v.yaw) * 2, v.y + y, v.z - Math.cos(v.yaw) * 2, c, .22, 1.1), nova = v.kit.find(w => !a.kit.includes(w)); if (nova !== undefined) { diz(ARMAS[nova].nome, ARMAS[nova].cor, 1.1); Som.toca('kit', .6); }
   const dif = n.milho - a.milho, foi = dif <= 0 ? undefined : LOJA.find(l => l.g !== undefined ? n.pip[l.g] < a.pip[l.g] : l.x === 'avental' ? a.av > 0 && !(n.av > 0) : l.x ? a.luva && !n.luva : a.kit.includes(l.w) && !v.kit.includes(l.w) && (dif === l.p || dif === Math.floor(l.p / 2)) && !todasSoltas().some(i => i.w === l.w && i.de === v.id)); // vendeu na loja
   if (foi) { diz('Vendeu: ' + (foi.n || ARMAS[foi.w].nome), '#9dffcf', 1.1); Som.toca('kit', .6); }
@@ -876,8 +880,9 @@ function segueOlhado(v) { // sons e avisos do que ele faz, percebidos pela mudan
 let l1, l2, peso = 0; const corMao = () => CORES[eu ? corDe(visto()) : cfg.cor]; const mL = new T.Vector3();
 const armasVM = [], bracos = new Map(); // cada arma e cada cor de braço são montadas uma vez só
 function parDeBracos() { const k = corMao() + Math.floor((eu ? visto().visual : cfg.visual) / 6); let b = bracos.get(k); if (!b) { const m = braco(); bracos.set(k, b = [m, m.clone()]); } return b; }
-function trocaVM() { const w = visto().w; if (vmN === w && l1) return; vmN = w; sobe = 1; vm.clear(); vmArma = armasVM[w] ||= fazArma(w); vm.add(vmArma); l1?.removeFromParent(); l2?.removeFromParent(); [l1, l2] = parDeBracos(); l1.position.set(.006, vmN === 5 ? -.02 : -.085, ARMAS[vmN].maoD + .008); l1.rotation.y = .25; l2.rotation.y = -.5; vmArma.add(l1, l2); }
-function escolhe(i) { if (eu.morto || i === undefined || i === eu.w) return; zoom = false; eu.w = i; eu.rec = 0; eu.prox = relogio + .28; eu.danca = false; trocaVM(); Som.toca('recarga', .5); }
+function trocaVM() { const { w, faca } = visto(), k = chaveArma(w, faca); if (vmK === k && l1) return; vmK = k; vmN = w; sobe = 1; pegou = 0; punho.id = -1; vm.clear(); vmArma = armasVM[k] ||= fazArma(w, false, faca); vm.add(vmArma); l1?.removeFromParent(); l2?.removeFromParent(); [l1, l2] = parDeBracos(); poeMao(l1, w); l2.rotation.y = -.5; vmArma.add(l1, l2); }
+const poeMao = (l, w) => { l.position.set(.006, w === 5 ? -.02 : -.085, ARMAS[w].maoD + .008); l.rotation.y = .25; };
+function escolhe(i) { if (eu.morto || i === undefined || i === eu.w) return; zoom = false; eu.w = i; eu.rec = 0; eu.prox = relogio + .28; eu.danca = false; eu.exibe = 0; trocaVM(); Som.toca(somDeTroca(eu), .5); }
 
 // ---------- entrada ----------
 const tecla = {}; let botao = false, zoom = false, semTrava = false, terceira = false, olhoY = 0, marcaX = 0, dorT = 0, fade = 0, avisoAte = 0, gatilho = false;
@@ -912,7 +917,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyB' && modoB()) { loja = !loja && podeComprar(eu); pintaLoja(); if (!loja && !podeComprar(eu)) Som.toca('seco'); }
   if (e.code === 'KeyV' && loja) { vendendo = !vendendo; pintaLoja(); }
   if (loja && /^(Digit|Numpad)[0-9]$/.test(e.code)) return void usaItem((+e.code.slice(-1) + 9) % 10);
-  if (/^Digit[1-3]$/.test(e.code)) escolhe(eu.kit[+e.code[5] - 1]); if (e.code === 'KeyC') desliza(eu); if (e.code === 'KeyR') recarrega(eu); if (e.code === 'KeyE') { const i = paraTrocar(); if (i) pede(eu, i); else usaDuto(); } if (e.code === 'KeyG') largaArma(); if (e.code === 'KeyQ' || e.code === 'KeyF') { if (!jogaPip(eu, e.code === 'KeyF' ? 1 : 0) && !eu.morto && !eu.pip[e.code === 'KeyF' ? 1 : 0]) Som.toca('seco'); } if (e.code === 'KeyT' && !eu.morto) eu.danca = !eu.danca;
+  if (/^Digit[1-3]$/.test(e.code)) escolhe(eu.kit[+e.code[5] - 1]); if (e.code === 'KeyC') desliza(eu); if (e.code === 'KeyR') { recarrega(eu); exibe(eu); } if (e.code === 'KeyE') { const i = paraTrocar(); if (i) pede(eu, i); else usaDuto(); } if (e.code === 'KeyG') largaArma(); if (e.code === 'KeyQ' || e.code === 'KeyF') { if (!jogaPip(eu, e.code === 'KeyF' ? 1 : 0) && !eu.morto && !eu.pip[e.code === 'KeyF' ? 1 : 0]) Som.toca('seco'); } if (e.code === 'KeyT' && !eu.morto) eu.danca = !eu.danca;
   if (e.code === 'KeyM') { $('grande').hidden = !$('grande').hidden; } if (e.code === 'Tab') { tabela(); $('tabela').hidden = false; }
 });
 addEventListener('keyup', e => { tecla[e.code] = false; if (e.code === 'Tab' && !fim) $('tabela').hidden = true; });
@@ -977,7 +982,7 @@ function hud(dt) {
   if (relogio > avisoAte && $('aviso').firstChild) Hud.aviso('');
   if (at >= miniEm) { miniEm = at + 30; pintaMapa($('mini').firstElementChild, minis[mapa][0]); if (!$('grande').hidden) pintaMapa($('grande').firstElementChild, minis[mapa][1]); }
   if (at < hudEm) return; hudEm = at + 90;
-  Hud.vida(v.hp, modoB() ? v.avental : 0, modoB() && v.luva); Hud.arma({ w: v.w, kit: v.kit, mun: v.mun[v.w], rec: fracRec(v), pip: v.pip });
+  Hud.vida(v.hp, modoB() ? v.avental : 0, modoB() && v.luva); Hud.arma({ w: v.w, kit: v.kit, mun: v.mun[v.w], rec: fracRec(v), pip: v.pip, faca: v.faca });
   poeTx('sala', M.salaEm(v.x, v.z)); mostra('milho', modoB()); if (modoB()) poeTx('gmilho', v.milho);
   dica = dutoPerto(eu) >= 0 && relogio > eu.duto && !eu.morto ? '[E] Entrar no duto' : ''; if (modoB() && !loja && podeComprar(eu)) dica = '[B] Abrir a loja'; hudBomba();
   const troca = paraTrocar(); if (troca) dica = (noLugar(eu, troca.w) === undefined ? '[E] Pegar: ' : '[E] Trocar por: ') + ARMAS[troca.w].nome;
@@ -990,7 +995,7 @@ function hud(dt) {
 }
 
 // ---------- menu ----------
-const modelo = new Boneco(CORES[cfg.cor], cfg.visual); modelo.setArma(cfg.armas[0]); modelo.raiz.position.set(26.25, 1.18, 37.5); cena.add(modelo.raiz);
+const modelo = new Boneco(CORES[cfg.cor], cfg.visual); modelo.setArma(cfg.armas[0], cfg.faca); modelo.raiz.position.set(26.25, 1.18, 37.5); cena.add(modelo.raiz);
 const figur = [[43.2, 0, 11.2, 5, 2, 0], [54.5, 0, 9.9, 7, 126, 2], [46.2, 0, 7.4, 3, 96, 4]].map(([x, y, z, c, h, w]) => { const b = new Boneco(CORES[c], h); b.setArma(w); b.raiz.position.set((x - 28) * 1.25, y, (z + 18) * 1.25); b.raiz.rotation.y = rnd(2.6, 3.7); cena.add(b.raiz); return b; });
 $('nome').value = cfg.nome; $('nome').addEventListener('input', () => { cfg.nome = $('nome').value.trim().slice(0, 14) || 'Tripulante'; guarda('nome', cfg.nome); });
 $('cores').append(...CORES.map((c, i) => { const b = document.createElement('button'); b.style.background = c; b.setAttribute('aria-label', 'Cor ' + (i + 1)); b.onclick = () => { cfg.cor = i; guarda('cor', i); modelo.setCor(c); modelo.amassa = 1; pinta(); }; return b; }));
@@ -1008,7 +1013,7 @@ function entra(em) { // em: uma partida da lista; sem ela, cria uma nova
   pl = null; vi = {}; timeProx = -1; if (partida.modo) { for (const p of pares.values()) if (p.g?.id === partida.id && p.pl && (!pl || p.pl.v > pl.v)) pl = { ...p.pl, p: [...p.pl.p] }; pl ||= novaPl(em ? 0 : 1); }
   let r = 0; for (const p of pares.values()) { if (p.g?.id === partida.id) r = Math.max(r, p.r); p.s = null; p.seq = -1; } rodada = r || 1; const base = { v: 1, t: Date.now(), q: EU };
   voto = melhor(partida.id, 'voto') || em?.voto || { m: cfg.mapa, ...base }; conf = melhor(partida.id, 'conf') || em?.conf || { n: cfg.nbots, nivel: cfg.nivel, ...base }; poeMapa(voto.m); pPausa();
-  eu = new Ent(EU + '.0', true, cfg.nome, cfg.cor, cfg.visual); recebe(); eu.time = -1; poeTime(eu, modoB() ? menorTime(true) : 0); for (const e of ents.values()) { e.corT = -1; poeTime(e, e.time); } nasce(eu, true); if (modoB()) { equipa(eu, true); trocaVM(); if (pl.f) espera(eu); } ajustaBots(); if (!modoB()) aviso('Valendo!', 'Primeiro a ' + META + ' pontos', 2); trava(); telaCheia(); document.activeElement?.blur();
+  eu = new Ent(EU + '.0', true, cfg.nome, cfg.cor, cfg.visual); eu.faca = cfg.faca; recebe(); eu.time = -1; poeTime(eu, modoB() ? menorTime(true) : 0); for (const e of ents.values()) { e.corT = -1; poeTime(e, e.time); } nasce(eu, true); if (modoB()) { equipa(eu, true); trocaVM(); if (pl.f) espera(eu); } ajustaBots(); if (!modoB()) aviso('Valendo!', 'Primeiro a ' + META + ' pontos', 2); trava(); telaCheia(); document.activeElement?.blur();
 }
 function sai() { jogando = false; pausa = false; zoom = false; $('escolha').hidden = true; $('pausa').hidden = $('hud').hidden = true; $('grande').hidden = $('tabela').hidden = true; for (const e of [...ents.values()]) e.some(); limpaSetas(); granadas.splice(0).forEach(g => cena.remove(g.m)); eventos.length = 0; eu = null; voto = null; partida = null; pl = null; loja = false; soltas = []; limpaPips(); olhado = null; pintaLoja(); mostraBomba(); for (const p of pares.values()) p.a = false; listaEra = ''; if (document.fullscreenElement) document.exitFullscreen(); poeMapa(0); modelo.raiz.visible = true; figur.forEach(b => b.raiz.visible = true); $('menu').hidden = $('ajuda').hidden = false; if (travado()) document.exitPointerLock(); rede.publica(estado()); }
 // ---------- escolha das 3 armas ----------
@@ -1017,14 +1022,31 @@ let esc = [...cfg.armas]; const cartas = ARMAS.map((a, i) => {
   ['Dano', 'Cadência', 'Alcance'].forEach((t, k) => { const m = document.createElement('i'); m.style.setProperty('--n', Math.max(a.nota[k], .35) * 20 + '%'); st.append(el('span', t), m); });
   b.append(cv, n, st, s); b.onclick = () => { const k = esc.indexOf(i); if (k >= 0) esc.splice(k, 1); else { if (esc.length === 3) esc.pop(); esc.push(i); } pintaEsc(); }; $('cartas').append(b); return { b, cv, s };
 });
-function pintaEsc() { cartas.forEach(({ b, s }, i) => { const k = esc.indexOf(i); b.setAttribute('aria-pressed', k >= 0); s.textContent = k >= 0 ? k + 1 : ''; }); const f = 3 - esc.length; $('levar').disabled = f > 0; $('levar').textContent = f > 0 ? (f === 1 ? 'Falta 1 arma' : `Faltam ${f} armas`) : 'Pronto'; }
-const pArmas = () => { $('armas').textContent = 'Armas: ' + cfg.armas.map(i => ARMAS[i].nome).join(', '); };
-function abreEsc() { esc = [...cfg.armas]; $('escnota').textContent = jogando ? 'As novas armas chegam quando você renascer.' : 'Você leva 3 para a partida. O número é a tecla de cada uma.'; pintaEsc(); $('escolha').hidden = false; }
-function fotos() { // retrato de cada arma, tirado com o próprio motor do jogo
-  const c = new T.Scene(), k = new T.OrthographicCamera(-1, 1, 1, -1, .1, 10); c.background = new T.Color('#ffffff'); luzes(c).position.set(3, 4, -2); render.setPixelRatio(1); render.setSize(640, 300, false);
-  ARMAS.forEach((a, i) => { const g = fazArma(i); c.add(g); const x = new T.Box3().setFromObject(g), m = x.getCenter(new T.Vector3()), t = x.getSize(new T.Vector3()), h = Math.max(t.z / 2 / 2.133, t.y / 2) * 1.16; Object.assign(k, { left: -h * 2.133, right: h * 2.133, top: h, bottom: -h }); k.updateProjectionMatrix(); k.position.set(5, m.y + .7, m.z - .5); k.lookAt(m); render.clear(); render.render(c, k); cartas[i].cv.getContext('2d').drawImage(render.domElement, 0, 0, 320, 150); c.remove(g); });
+function pintaEsc() { cartas.forEach(({ b, s }, i) => { const k = esc.indexOf(i); b.setAttribute('aria-pressed', k >= 0); s.textContent = k >= 0 ? k + 1 : ''; }); const f = soFaca() ? 0 : 3 - esc.length; $('levar').disabled = f > 0; $('levar').textContent = f > 0 ? (f === 1 ? 'Falta 1 arma' : `Faltam ${f} armas`) : 'Pronto'; }
+const pArmas = () => { $('armas').textContent = 'Armas: ' + cfg.armas.map(i => i === 5 ? FACAS[cfg.faca].nome : ARMAS[i].nome).join(', '); };
+const soFaca = () => jogando && modoB(); // no modo Bomba as armas vêm da loja
+function abreEsc() { esc = [...cfg.armas]; facaEsc = cfg.faca; const so = soFaca(); $('escolha').className = so ? 'sofaca' : ''; $('esctit').textContent = so ? 'Escolha a sua faca' : 'Escolha 3 armas'; pFacas(); $('escnota').textContent = so ? 'Todas têm a mesma força. Muda o desenho e o movimento.' : jogando ? 'As novas armas chegam quando você renascer.' : 'Você leva 3 para a partida. O número é a tecla de cada uma.'; pintaEsc(); $('escolha').hidden = false; }
+const recortes = [], recorteFaca = []; // o mesmo retrato sobre rosa, para a HUD tirar a silhueta
+function fotos() { // retrato de cada arma e de cada faca, tirado com o próprio motor do jogo
+  const c = new T.Scene(), k = new T.OrthographicCamera(-1, 1, 1, -1, .1, 10), BR = new T.Color('#ffffff'), RO = new T.Color('#ff00ff'); luzes(c).position.set(3, 4, -2); render.setPixelRatio(1); render.setSize(640, 300, false);
+  const foto = (g, cv) => {
+    c.add(g); const x = new T.Box3().setFromObject(g), m = x.getCenter(new T.Vector3()), t = x.getSize(new T.Vector3()), h = Math.max(t.z / 2 / 2.133, t.y / 2) * 1.16; Object.assign(k, { left: -h * 2.133, right: h * 2.133, top: h, bottom: -h }); k.updateProjectionMatrix(); k.position.set(5, m.y + .7, m.z - .5); k.lookAt(m);
+    const tira = (cor, d) => { c.background = cor; render.clear(); render.render(c, k); d.getContext('2d').drawImage(render.domElement, 0, 0, 320, 150); return d; }, r = document.createElement('canvas'); r.width = 320; r.height = 150; tira(BR, cv); tira(RO, r); c.remove(g); return r;
+  };
+  ARMAS.forEach((a, i) => { recortes.push(foto(fazArma(i), cartas[i].cv)); }); FACAS.forEach((f, i) => { recorteFaca.push(foto(fazArma(5, false, i), botFaca[i].firstChild)); });
 }
-$('levar').onclick = () => { cfg.armas = [...esc]; guarda('armas', JSON.stringify(esc)); $('escolha').hidden = true; pArmas(); if (!jogando) modelo.setArma(esc[0]); }; pArmas(); $('armas').onclick = abreEsc; $('desiste').onclick = () => { $('escolha').hidden = true; }; $('trocar').onclick = abreEsc;
+// ---------- escolha da faca, com uma prévia que mostra os movimentos ----------
+let facaEsc = cfg.faca; const botFaca = FACAS.map((f, i) => { const b = document.createElement('button'), cv = document.createElement('canvas'); cv.width = 320; cv.height = 150; b.type = 'button'; b.append(cv, el('b', f.nome)); b.onclick = () => { facaEsc = i; pFacas(); }; $('facas').append(b); return b; });
+function pFacas() { botFaca.forEach((b, i) => b.setAttribute('aria-pressed', i === facaEsc)); $('fnome').textContent = FACAS[facaEsc].nome; $('fnota').textContent = FACAS[facaEsc].nota; cartas[5].cv.getContext('2d').drawImage(botFaca[facaEsc].firstChild, 0, 0); cartas[5].b.querySelector('b').textContent = FACAS[facaEsc].nome; prev.t = 0; }
+const prev = { t: 0, f: -1, cor: '', g: new T.Group(), armas: [], cena: new T.Scene(), cam: new T.PerspectiveCamera(44, 16 / 9, .01, 10), punho: new Punho() }; luzes(prev.cena).position.set(-1, 2, 1.4); prev.cena.background = new T.Color('#6d5fb0'); prev.cena.add(prev.g); prev.cam.position.set(.1, -.09, .06);
+function previa(dt) { // sacar, os dois golpes e a exibição, em seguida
+  if ($('escolha').hidden) return; const F = FACAS[facaEsc], cor = corMao() + (eu ? visto().visual : cfg.visual), P = prev, dG = 1 / ARMAS[5].decai;
+  if (P.f !== facaEsc || P.cor !== cor) { P.g.clear(); const a = P.armas[facaEsc] ||= fazArma(5, false, facaEsc); P.mao?.removeFromParent(); P.mao = parDeBracos()[0].clone(); poeMao(P.mao, 5); a.add(P.mao); P.g.add(a); P.f = facaEsc; P.cor = cor; P.punho.id = -1; }
+  P.t += dt; let t = P.t, s = 9, tiro = 0, n = 0, ex = -1; const a = F.saca.dur + .35, b = a + dG + .12, c = b + dG + .5, d = c + F.exibe.dur + .5; if (t >= d) { P.t = t = 0; P.punho.id = -1; } if (t < a) s = t; else if (t < b) tiro = Math.max(0, 1 - (t - a) / dG); else if (t < c) { n = 1; tiro = Math.max(0, 1 - (t - b) / dG); } else ex = t - c;
+  const p = P.punho.passo(dt, facaEsc, { saca: s, tiro, golpe: n, exibe: ex }), arma = P.armas[facaEsc]; animaArma(arma, tiro, -1, null, 1, p, n); P.g.position.set(.25, -.235, ARMAS[5].vz); P.g.rotation.set(0, .05, 0); empunha(P.g, facaEsc, p);
+  const cv = $('previa'), pr = render.getPixelRatio(), el = render.domElement, w = Math.min(cv.width, el.width), h = Math.min(cv.height, el.height); render.setViewport(0, 0, w / pr, h / pr); render.setScissor(0, 0, w / pr, h / pr); render.setScissorTest(true); render.clear(); render.render(P.cena, P.cam); cv.getContext('2d').drawImage(el, 0, el.height - h, w, h, 0, 0, cv.width, cv.height); render.setScissorTest(false); render.setViewport(0, 0, el.width / pr, el.height / pr);
+}
+$('levar').onclick = () => { if (!soFaca()) { cfg.armas = [...esc]; guarda('armas', JSON.stringify(esc)); } cfg.faca = facaEsc; guarda('faca', facaEsc); if (eu) { if (eu.faca !== facaEsc) eu.exibe = 0; eu.faca = facaEsc; } $('escolha').hidden = true; pArmas(); if (!jogando) modelo.setArma(cfg.armas[0], cfg.faca); }; pArmas(); $('armas').onclick = abreEsc; $('desiste').onclick = () => { $('escolha').hidden = true; }; $('trocar').onclick = abreEsc;
 const pCheia = () => { $('cheia').textContent = 'Tela cheia: ' + (cfg.cheia ? 'sim' : 'não'); }; pCheia(); $('cheia').onclick = () => { cfg.cheia = !cfg.cheia; guarda('cheia', cfg.cheia ? 1 : 0); pCheia(); if (!cfg.cheia && document.fullscreenElement) document.exitFullscreen(); };
 const pSuave = () => { $('suave').textContent = 'Clarão da bang: ' + (cfg.suave ? 'escuro' : 'branco'); $('clarao').className = cfg.suave ? 'suave' : ''; }; pSuave(); $('suave').onclick = () => { cfg.suave = !cfg.suave; guarda('suave', cfg.suave ? 1 : 0); pSuave(); };
 const pDireto = () => { $('direto').textContent = 'Mouse: ' + (cfg.direto ? 'direto' : 'igual ao do Windows'); }; pDireto(); $('direto').onclick = () => { cfg.direto = !cfg.direto; guarda('direto', cfg.direto ? 1 : 0); pDireto(); };
@@ -1049,7 +1071,7 @@ function pLista() {
   }) : [el('p', rede.situacao === 'conectando' ? 'Procurando partidas…' : rede.situacao === 'online' ? 'Nenhuma partida aberta agora. Crie uma e seus amigos vão ver aqui.' : 'Sem conexão com os amigos. Você ainda pode criar uma partida contra bots.')]));
 }
 // na pausa: bots e mapa valem para a partida toda
-function pPausa() { if (!partida) return; $('pnome').textContent = partida.nome; $('trocar').hidden = modoB(); $('trocatime').hidden = !modoB(); if (modoB() && eu) $('trocatime').textContent = timeProx >= 0 ? 'Na próxima rodada: ' + TIMES[timeProx].n : 'Mudar para o ' + TIMES[1 - eu.time].n; $('trocamapa').textContent = 'Mapa: ' + M.atual.nome; $('pbots').textContent = plural(conf.n, 'bot', 'bots'); $('pmenos').disabled = !conf.n; $('pmais').disabled = conf.n >= MAXBOTS; $('nivel').textContent = 'Bots: ' + NIVEIS[conf.nivel].n; $('nivel').disabled = !conf.n; }
+function pPausa() { if (!partida) return; $('pnome').textContent = partida.nome; $('trocar').textContent = modoB() ? 'Trocar a faca' : 'Trocar armas'; $('trocatime').hidden = !modoB(); if (modoB() && eu) $('trocatime').textContent = timeProx >= 0 ? 'Na próxima rodada: ' + TIMES[timeProx].n : 'Mudar para o ' + TIMES[1 - eu.time].n; $('trocamapa').textContent = 'Mapa: ' + M.atual.nome; $('pbots').textContent = plural(conf.n, 'bot', 'bots'); $('pmenos').disabled = !conf.n; $('pmais').disabled = conf.n >= MAXBOTS; $('nivel').textContent = 'Bots: ' + NIVEIS[conf.nivel].n; $('nivel').disabled = !conf.n; }
 const pMapa = pPausa;
 function mudaConf(n, nivel) { if (!partida) return; conf = { n: lim(n, 0, MAXBOTS), nivel, v: conf.v + 1, t: Date.now(), q: EU }; ajustaBots(); pPausa(); }
 $('pmenos').onclick = () => mudaConf(conf.n - 1, conf.nivel); $('pmais').onclick = () => mudaConf(conf.n + 1, conf.nivel); $('nivel').onclick = () => mudaConf(conf.n, (conf.nivel + 1) % NIVEIS.length);
@@ -1126,12 +1148,12 @@ function desenhaEnts(dt) {
   for (const e of ents.values()) {
     let dx = e.vx * dt, dz = e.vz * dt; if (!e.meu) { const r = remoto(e, dt); if (r) [dx, dz] = r; if (dt > 0) { e.vx = lim(dx / dt, -14, 14); e.vz = lim(dz / dt, -14, 14); } }
     const v = dt > 0 ? Math.min(14, Math.hypot(dx, dz) / dt) : 0; e.vel += (v - e.vel) * Math.min(1, dt * 14); const s = Math.sin(e.yaw), c = Math.cos(e.yaw), n = v || 1; const fr = v > .3 ? (-s * dx - c * dz) / dt / n : 0, la = v > .3 ? (c * dx - s * dz) / dt / n : 0; e.frente += (fr - e.frente) * Math.min(1, dt * 12); e.lado += (la - e.lado) * Math.min(1, dt * 12);
-    pisa(e, dt); e.tiro = Math.max(0, e.tiro - dt * ARMAS[e.w].decai); e.dor = Math.max(0, e.dor - dt * 4.5); const b = e.b, r = b.raiz; b.setArma(e.w); r.position.set(e.x, e.y, e.z); r.rotation.y = e.yaw;
+    pisa(e, dt); e.tiro = Math.max(0, e.tiro - dt * ARMAS[e.w].decai); e.dor = Math.max(0, e.dor - dt * 4.5); const b = e.b, r = b.raiz; b.setArma(e.w, e.faca); r.position.set(e.x, e.y, e.z); r.rotation.y = e.yaw;
     const mt = e.morto ? relogio - e.morto : -1; let vis = e !== visto() || terceira, esc = 1;
     if (mt >= 0) { if (mt < .16) { esc = 1 + mt * 3.2; r.rotation.z = Math.sin(mt * 60) * .15; } else { vis = false; if (!e.estourou && mt < 1) { e.estourou = true; nuvem(e.x, e.y + .8, e.z, 34, [CORES[corDe(e)], '#fff', '#ffd23f', '#ff5ca8', '#3fe0ff'], 6, .15, .9); fala('PUF!', e.x, e.y + 1.3, e.z, CORES[corDe(e)], 1.1, .8); } } } else { r.rotation.z = 0; e.estourou = false; }
     if (vis) { const d = Math.hypot(e.x - cam.position.x, e.z - cam.position.z) * cam.fov / 80, l = b.longe ? d > 9 : d > 11; if (l !== !!b.longe) b.detalhe(l); }
     if (relogio < e.prot && Math.floor(relogio * 10) % 2) vis = vis && e === eu; r.visible = vis; r.scale.setScalar(esc);
-    if (vis || mt < 0) { estAnim.vel = e.vel; estAnim.frente = e.frente; estAnim.lado = e.lado; estAnim.chao = e.chao; estAnim.corre = e.corre && e.vel > 5; estAnim.desliza = e.desliza; estAnim.agacha = e.agacha; estAnim.mira = e.pit; estAnim.danca = e.danca; estAnim.tiro = e.tiro; estAnim.dor = e.dor; estAnim.rec = fracRec(e); b.anima(dt, relogio + (e.cor * .013), estAnim); }
+    if (vis || mt < 0) { estAnim.vel = e.vel; estAnim.frente = e.frente; estAnim.lado = e.lado; estAnim.chao = e.chao; estAnim.corre = e.corre && e.vel > 5; estAnim.desliza = e.desliza; estAnim.agacha = e.agacha; estAnim.mira = e.pit; estAnim.danca = e.danca; estAnim.tiro = e.tiro; estAnim.dor = e.dor; estAnim.rec = fracRec(e); estAnim.golpe = e.golpes; estAnim.exibe = exibindo(e); b.anima(dt, relogio + (e.cor * .013), estAnim); }
     if (e.desliza && mt < 0 && (e.po -= dt) < 0) { e.po = .035; nuvem(e.x, e.y + .08, e.z, 2, ['#fff', '#cfd8ea'], 1.4, .11, .35, -1); }
     e.sombra.visible = mt < 0; if (mt < 0) { const g = M.alturaChao(e.x, e.z, e.y + .1, .2); e.sombra.position.set(e.x, g + .025, e.z); e.sombra.scale.setScalar(lim(1 - (e.y - g) * .3, .4, 1)); }
   }
@@ -1158,9 +1180,11 @@ function camera(dt) {
   if (olhado) { if (v.tiro > v.tiroAnt + .1) coice += ARMAS[v.w].recuo * .7; v.tiroAnt = v.tiro; segueOlhado(v); }
   coice = Math.max(0, coice - coice * dt * 11 - dt * .2); sobe = Math.max(0, sobe - dt * 4.5); balanco.x += (0 - balanco.x) * Math.min(1, dt * 9); balanco.y += (0 - balanco.y) * Math.min(1, dt * 9); vm.visible = !terceira && !lun;
   const q = mao.fase * .5, a = Math.min(1, v.vel / 5) * (.3 + .7 * mao.chao), rr0 = fracRec(v); vai('rec', rr0 >= 0 ? Math.min(1, Math.sin(rr0 * PI) * 1.6) : 0, 22); const ab = mao.rec, z = 1 - .45 * mao.zoom;
-  vm.position.set(.25 * z + Math.cos(q) * .018 * a - lim(balanco.x, -.06, .06), -.235 + Math.sin(q) ** 2 * .022 * a - sobe * sobe * .35 + ab * .05 + lim(balanco.y - mao.baque * .09, -.07, .05) + lim(-mao.vy * .006, -.05, .05), ARMAS[vmN].vz + coice * .1);
-  vm.rotation.set(coice * .16 + ab * .35 - sobe * .7, .05 + lim(balanco.x, -.1, .1) * 2, -v.lado * .06 + ab * .45); peso += ((v.corre && v.vel > 5 && !v.desliza && !v.rec ? 1 : 0) - peso) * Math.min(1, dt * 11); const bal = Math.sin(q); vm.position.x += peso * (-.07 + bal * .035); vm.position.y += peso * (-.05 + bal * bal * .03); vm.rotation.x -= peso * .28; vm.rotation.y += peso * (.62 + bal * .1); vm.rotation.z += peso * .22 + .35 * mao.desl; animaArma(vmArma, v.tiro, rr0, mL, .6); l2.position.copy(mL); l2.position.y -= .01; l2.visible = vmN !== 5; if (vmN === 5) { const g = v.tiro > 0 ? Math.sin(PI * Math.min(1, (1 - v.tiro) * 1.5)) : 0; vm.position.x -= g * .3; vm.position.z -= g * .16; vm.position.y += .05 + g * .06; vm.rotation.x += .45 - g * .45; vm.rotation.y += g * 1.1 - .25; vm.rotation.z += -.25 - g * .5; }
+  const sb = sobe * (vmN === 5 ? .45 : 1); // a faca já tem o seu saque
+  vm.position.set(.25 * z + Math.cos(q) * .018 * a - lim(balanco.x, -.06, .06), -.235 + Math.sin(q) ** 2 * .022 * a - sb * sb * .35 + ab * .05 + lim(balanco.y - mao.baque * .09, -.07, .05) + lim(-mao.vy * .006, -.05, .05), ARMAS[vmN].vz + coice * .1);
+  vm.rotation.set(coice * .16 + ab * .35 - sb * .7, .05 + lim(balanco.x, -.1, .1) * 2, -v.lado * .06 + ab * .45); peso += ((v.corre && v.vel > 5 && !v.desliza && !v.rec ? 1 : 0) - peso) * Math.min(1, dt * 11); const bal = Math.sin(q); vm.position.x += peso * (-.07 + bal * .035); vm.position.y += peso * (-.05 + bal * bal * .03); vm.rotation.x -= peso * .28; vm.rotation.y += peso * (.62 + bal * .1); vm.rotation.z += peso * .22 + .35 * mao.desl; const fp = vmN === 5 ? punho.passo(dt, v.faca, { saca: pegou += dt, tiro: v.tiro, golpe: v.golpes, exibe: exibindo(v) }) : null; animaArma(vmArma, v.tiro, rr0, mL, .6, fp, v.golpes); l2.position.copy(mL); l2.position.y -= .01; l2.visible = !fp; if (fp) empunha(vm, v.faca, fp);
 }
+const empunha = (g, f, p) => { const b = FACAS[f].base, q = g.position, r = g.rotation; q.x += (b.x || 0) + p[0]; q.y += b.y + p[1]; q.z += (b.z || 0) + p[2]; r.x += b.rx + p[3]; r.y += b.ry + p[4]; r.z += b.rz + p[5]; };
 let ant = 0, olhoA = OLHO, passoEm = 0;
 function quadro(ms) {
   requestAnimationFrame(quadro); const bruto = ms - ant; ant = ms; passo(Math.min(.05, bruto / 1000 || 0)); if (!document.hidden) ajustaQuali(bruto, ms);
@@ -1177,25 +1201,25 @@ function passo(dt) {
     cam.fov = 46; const a = Math.sin(t * .15) * .16; cam.position.set(26.25 + Math.sin(a) * 4.7, 2.5, 37.5 + Math.cos(a) * 4.7); cam.lookAt(26.25, 1.95, 37.5); if (larg) cam.setViewOffset(innerWidth, innerHeight, -innerWidth * .16, 0, innerWidth, innerHeight); else cam.clearViewOffset(); cam.updateProjectionMatrix();
   }
   for (const k of kits) { k.m.visible = k.volta < relogio; k.m.rotation.y = relogio * 1.5; k.m.position.y = .6 + Math.sin(relogio * 2.5) * .08; } for (const f of M.animados) f(relogio);
-  desenha();
+  desenha(dt);
 }
 const vL = new T.Vector3();
 function contornoPerto() { for (const b of grupos[mapa].bordas) { const e = b.userData.longe; b.visible = contornoAte === Infinity || !jogando || vL.copy(e.center).sub(cam.position).length() - e.radius < contornoAte; } }
 // Mostra uma vez, atrás do menu, tudo que pode aparecer no jogo. A placa de vídeo prepara cada coisa agora, e não no meio de um tiroteio.
 function aquece() {
-  const extra = [comContorno(gGranada), ...gPip.map(comContorno)], sp = new T.Sprite(new T.SpriteMaterial({ map: texto('PUF!', '#ffd23f'), depthWrite: false })); cena.add(...extra, sp); for (const a of ARMAS) if (!a.faca) texto(a.fala, a.cor); for (const [t, c] of [['CABUM!', '#ff9d3c'], ['PLIM!', '#fff3b0'], ['POC POC POC!', '#fff0cf']]) texto(t, c); for (const x of texs.values()) render.initTexture(x);
-  for (let i = 0; i < 3; i++) { const m = comContorno(gFum); cena.add(m); livresF.push(m); } ARMAS.forEach((_, i) => { if (i !== 5) guardadas[i].push(armaNoChao(i)); armasVM[i] ||= fazArma(i); }); CORPOS.forEach((p, c) => p.cabelos.forEach((_, h) => modelo.setVisual(h + 30 * c))); modelo.setVisual(cfg.visual); vm.add(...armasVM, ...parDeBracos());
+  const extra = [comContorno(gGranada), ...gPip.map(comContorno)], sp = new T.Sprite(new T.SpriteMaterial({ map: texto('PUF!', '#ffd23f'), depthWrite: false })); cena.add(...extra, sp); for (const a of ARMAS) if (!a.faca) texto(a.fala, a.cor); for (const f of FACAS) texto(f.fala, f.cor); for (const [t, c] of [['CABUM!', '#ff9d3c'], ['PLIM!', '#fff3b0'], ['POC POC POC!', '#fff0cf']]) texto(t, c); for (const x of texs.values()) render.initTexture(x);
+  for (let i = 0; i < 3; i++) { const m = comContorno(gFum); cena.add(m); livresF.push(m); } ARMAS.forEach((_, i) => { if (i !== 5) guardadas[i].push(armaNoChao(i)); armasVM[i] ||= fazArma(i); }); FACAS.forEach((_, f) => { extra.push(fazArma(5, true, f)); cena.add(extra.at(-1)); armasVM[ARMAS.length + f] ||= fazArma(5, false, f); }); CORPOS.forEach((p, c) => p.cabelos.forEach((_, h) => modelo.setVisual(h + 30 * c))); modelo.setVisual(cfg.visual); vm.add(...Object.values(armasVM), ...parDeBracos());
   const era = []; for (const c of [cena, cena2]) c.traverse(o => { era.push([o, o.visible, o.frustumCulled]); if (!grupos.includes(o)) o.visible = true; o.frustumCulled = false; });
   render.setPixelRatio(1); render.setSize(160, 90, false); for (const k of [2, 1, 0]) { poeMapa(k); render.shadowMap.needsUpdate = true; render.clear(); render.render(cena, cam); } render.clearDepth(); render.render(cena2, cam2);
-  for (const [o, v, f] of era) { if (!grupos.includes(o)) o.visible = v; o.frustumCulled = f; } for (const l of guardadas) for (const g of l) g.visible = false; for (const m of livresF) m.visible = false; cena.remove(...extra, sp); vm.clear(); vmN = -1; l1 = null;
+  for (const [o, v, f] of era) { if (!grupos.includes(o)) o.visible = v; o.frustumCulled = f; } for (const l of guardadas) for (const g of l) g.visible = false; for (const m of livresF) m.visible = false; cena.remove(...extra, sp); vm.clear(); vmK = -1; l1 = null;
 }
-function desenha() { if (window.SEM_DESENHO) return; contornoPerto(); medePlaca(() => { render.clear(); render.render(cena, cam); if (jogando) { render.clearDepth(); render.render(cena2, cam2); } }); }
+function desenha(dt = 0) { if (window.SEM_DESENHO) return; previa(dt); contornoPerto(); medePlaca(() => { render.clear(); render.render(cena, cam); if (jogando) { render.clearDepth(); render.render(cena2, cam2); } }); }
 
 async function comeca() {
   const fl = $('fonte'); if (!fl.sheet) await new Promise(r => { fl.addEventListener('load', r); fl.addEventListener('error', r); setTimeout(r, 3000); }); fl.media = 'all';
   try { await Promise.race([document.fonts.load('40px "Lilita One"', 'Áçã'), new Promise(r => setTimeout(r, 2500))]); } catch (e) { /* segue com a fonte padrão */ }
-  for (const k of [2, 1, 0]) { poeMapa(k); const c = botMapa[k].firstChild; c.getContext('2d').drawImage(minis[k][0], 0, 0, c.width, c.height); } fotos(); Hud.perfis(cartas.map(c => c.cv)); fotosLoja(); aquece(); esqueceFormas(); poeQuali(); tamanho(); render.shadowMap.needsUpdate = true;
-  if (TESTE) Object.assign(window, { J: { vm, desliza, M, render, auto, placa, ajustaQuali, mao, aquece, bomba: { get soltas() { return todasSoltas(); }, jogaPip, claraoEm, destinoBot, noSitio, get plano() { return plano; }, set plano(v) { plano = v; }, fumacas, fumacaEntre, cegueira, voando, get olhado() { return olhado; }, get marcas() { return [marcaX > 0, dorT > 0, setas.size]; }, solta, pede, largaArma, compra, vende, valorVenda, LOJA, podeComprar, conduz, comecaRodada, podeUsar, ataca, poeTime, doTime }, get pl() { return pl; }, set pl(v) { pl = v; }, mudaMapa, mudaConf, partidas, get conf() { return conf; }, get partida() { return partida; }, get mapa() { return mapa; }, get voto() { return voto; }, ents, pares, cam, passo, entra, desenha, atira, fere, acerta, granadas, mira, eventos, estado, tecla, sai, cfg, set zoom(v) { zoom = v; }, get eu() { return eu; }, get rede() { return rede; }, get EU() { return EU; }, get relogio() { return relogio; }, set danca(v) { eu.danca = v; }, get fim() { return fim; }, get rodada() { return rodada; } } });
+  for (const k of [2, 1, 0]) { poeMapa(k); const c = botMapa[k].firstChild; c.getContext('2d').drawImage(minis[k][0], 0, 0, c.width, c.height); } fotos(); Hud.perfis(recortes, recorteFaca); fotosLoja(); aquece(); esqueceFormas(); poeQuali(); tamanho(); render.shadowMap.needsUpdate = true;
+  if (TESTE) Object.assign(window, { J: { vm, exibe, exibindo, FACAS, Boneco, trocaVM, terceira: () => terceira, desliza, M, render, auto, placa, ajustaQuali, mao, aquece, bomba: { get soltas() { return todasSoltas(); }, jogaPip, claraoEm, destinoBot, noSitio, get plano() { return plano; }, set plano(v) { plano = v; }, fumacas, fumacaEntre, cegueira, voando, get olhado() { return olhado; }, get marcas() { return [marcaX > 0, dorT > 0, setas.size]; }, solta, pede, largaArma, compra, vende, valorVenda, LOJA, podeComprar, conduz, comecaRodada, podeUsar, ataca, poeTime, doTime }, get pl() { return pl; }, set pl(v) { pl = v; }, mudaMapa, mudaConf, partidas, get conf() { return conf; }, get partida() { return partida; }, get mapa() { return mapa; }, get voto() { return voto; }, ents, pares, cam, passo, entra, desenha, atira, fere, acerta, granadas, mira, eventos, estado, tecla, sai, cfg, set zoom(v) { zoom = v; }, get eu() { return eu; }, get rede() { return rede; }, get EU() { return EU; }, get relogio() { return relogio; }, set danca(v) { eu.danca = v; }, get fim() { return fim; }, get rodada() { return rodada; } } });
   if (!window.SEM_LACO) requestAnimationFrame(quadro);
 }
 comeca();

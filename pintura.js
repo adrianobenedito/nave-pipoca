@@ -94,8 +94,9 @@ export function pintaEstampas() {
 }
 
 // ---------- roupa e pele dos personagens ----------
-export const R = { malha: 0, sarja: 1, nylon: 2, osso: 3, palha: 4, metal: 5, gaze: 6, cabelo: 7, borracha: 8, linho: 9 };
-export const VEZES = [3.2, 3.4, 2.6, 2.6, 2.8, 2, 7, 3.4, 3, 3.6]; // repetições por metro; na palha, por metro do centro para a aba
+export const R = { malha: 0, sarja: 1, nylon: 2, osso: 3, palha: 4, metal: 5, gaze: 6, cabelo: 7, borracha: 8, linho: 9, aco: 10, polimero: 11, nogueira: 12, xadrez: 13, tinta: 14, latao: 15, damasco: 16, cordao: 17 }; // de aco em diante: armas e facas, com o comprimento da peça na horizontal
+export const VEZES = [3.2, 3.4, 2.6, 2.6, 2.8, 2, 7, 3.4, 3, 3.6, 4.2, 6, 4.2, 11, 4, 4.5, 5, 9]; // repetições por metro; na palha, por metro do centro para a aba
+export const LUSTRE = [0, 0, 0, .1, 0, .6, 0, 0, .1, 0, 1, .3, .4, .16, .34, 1.1, .9, .06]; // quanto cada um reflete, nas armas
 export function pintaTecidos() {
   const M = 512, { c, r, esc, cla, volta, mancha, risco, poli, caixa, parafuso, assa } = atelie(M);
   const nuvens = (n, a, w = 120) => { for (let i = 0; i < n; i++) mancha(r(M), r(M), r(w * .5, w), r(w * .35, w * .8), (i % 2 ? cla : esc)(a)); };
@@ -128,6 +129,34 @@ export function pintaTecidos() {
     () => { // linho rústico com pontos de sashiko
       for (let i = 0; i < 40; i++) { const a = i * 12.8; risco(a, 0, 0, M, r(3, 8), (i % 2 ? esc : cla)(r(.07, .2)), 4); risco(0, a, M, 0, r(3, 8), (i % 2 ? esc : cla)(r(.07, .2)), 4); } dobra(5, .2);
       for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const X = x * 128 + 64, Y = y * 128 + 64; for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { risco(X + u * 9 + 2, Y + v * 9 + 3, u * 24, v * 24, 8, esc(.35)); risco(X + u * 9, Y + v * 9, u * 24, v * 24, 7, cla(.62)); } }
+    },
+    () => { // aço escovado: fios finos, riscos claros e manchas de uso
+      for (let i = 0; i < 170; i++) risco(r(M), r(M), r(120, 420), r(-3, 3), r(1.5, 4), (i % 2 ? cla : esc)(r(.05, .2))); nuvens(9, .12, 150);
+      for (let i = 0; i < 12; i++) { const x = r(M), y = r(M), dx = r(30, 110), dy = r(-34, 34); risco(x, y, dx, dy, 3, cla(.6), 5); risco(x + 1, y + 4, dx, dy, 2.5, esc(.3), 5); } for (let i = 0; i < 26; i++) mancha(r(M), r(M), r(3, 8), r(2, 5), esc(.35));
+    },
+    () => { // polímero: casca granulada
+      for (let i = 0; i < 900; i++) { const x = r(M), y = r(M), q = r(4, 8); mancha(x, y, q, q, esc(.3)); mancha(x + 3, y + 4, q * .7, q * .6, cla(.24)); } nuvens(6, .08); for (let i = 0; i < 6; i++) risco(r(M), r(M), r(30, 90), r(-30, 30), 3, cla(.3), 6);
+    },
+    () => { // nogueira envernizada: veios compridos, nó e batidas
+      for (let i = 0; i < 64; i++) { const y = i * 8 + r(-3, 3); risco(0, y, M, 0, r(2, 7), i % 3 ? esc(r(.1, .3)) : cla(r(.1, .24)), 0); } for (let i = 0; i < 40; i++) risco(r(M), r(M), r(90, 260), r(-10, 10), r(2, 4), esc(r(.2, .42)), 9); nuvens(8, .13, 170);
+      for (const [x, y] of [[130, 150], [380, 370]]) for (const q of [40, 29, 19, 9]) volta(x, y, 130, () => { c.strokeStyle = esc(.36); c.lineWidth = 4; c.beginPath(); c.ellipse(0, 0, q * 2.5, q * .8, 0, 0, TAU); c.stroke(); }); for (let i = 0; i < 9; i++) { const x = r(M), y = r(M); risco(x, y, r(14, 40), r(-14, 14), 4, esc(.45), 4); risco(x, y + 5, r(14, 36), r(-14, 14), 3, cla(.4), 4); }
+    },
+    () => { // xadrez de empunhadura: pirâmides pequenas
+      const n = 8, w = M / n; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (const [a, b] of [[0, 0], [.5, .5]]) volta((x + a) * w, (y + b) * w, w, () => { const h = w / 2 - 2; for (const [p, q, t] of [[[-h, 0], [0, -h], cla(.42)], [[0, -h], [h, 0], cla(.1)], [[h, 0], [0, h], esc(.5)], [[0, h], [-h, 0], esc(.22)]]) { c.fillStyle = t; c.beginPath(); c.moveTo(0, 0); c.lineTo(...p); c.lineTo(...q); c.fill(); } });
+    },
+    () => { // pintura gasta: lascas que mostram o metal, riscos e poeira
+      nuvens(12, .13, 150); for (let i = 0; i < 30; i++) risco(r(M), r(M), r(60, 240), r(-6, 6), r(2, 5), (i % 2 ? cla : esc)(.13));
+      for (let i = 0; i < 13; i++) { const x = r(M), y = r(M), q = r(6, 19), d = Array.from({ length: 9 }, (_, k) => { const t = k * TAU / 9, e = q * r(.45, 1.25); return [Math.cos(t) * e * 1.9, Math.sin(t) * e]; }); poli(x + 2, y + 3, d, null, esc(.55), 5); poli(x, y, d, cla(.72)); } for (let i = 0; i < 16; i++) { const x = r(M), y = r(M), dx = r(20, 90), dy = r(-24, 24); risco(x, y, dx, dy, 3, cla(.55), 6); risco(x + 1, y + 4, dx, dy, 2.5, esc(.35), 6); }
+    },
+    () => { // latão: polido, com pátina
+      for (let i = 0; i < 60; i++) risco(r(M), r(M), r(80, 300), r(-5, 5), r(1.5, 4), (i % 2 ? cla : esc)(r(.05, .16))); for (let i = 0; i < 14; i++) mancha(r(M), r(M), r(24, 70), r(16, 40), esc(.26)); for (let i = 0; i < 9; i++) risco(r(M), r(M), r(24, 70), r(-30, 30), 3, cla(.5), 6);
+    },
+    () => { // aço dobrado: ondas claras e escuras
+      for (let i = 0; i < 22; i++) { const y0 = i * M / 22; c.strokeStyle = i % 2 ? esc(.42) : cla(.34); c.lineWidth = r(6, 12); for (const d of [-M, 0, M]) { c.beginPath(); for (let x = -16; x <= M + 16; x += 12) { const t = x / M * TAU, y = y0 + d + Math.sin(t * 2 + i * .35) * 20 + Math.sin(t * 5 + i * .9) * 9; c[x > -16 ? 'lineTo' : 'moveTo'](x, y); } c.stroke(); } } for (let i = 0; i < 7; i++) risco(r(M), r(M), r(30, 90), r(-20, 20), 2.5, cla(.5), 5);
+    },
+    () => { // cordão enrolado, cruzado por cima
+      const n = 6, w = M / n; for (let x = 0; x < n; x++) { const X = x * w; c.fillStyle = esc(.55); c.fillRect(X, 0, 8, M); c.fillStyle = cla(.24); c.fillRect(X + 18, 0, 20, M); for (let i = 0; i < 26; i++) risco(X + 10, i * M / 26, w - 14, 15, 4, esc(.32)); }
+      for (let y = 0; y < 3; y++) for (const l of [-1, 1]) { const Y = y * M / 3; for (const [d, t, k] of [[0, 34, esc(.6)], [0, 24, 'rgba(150,150,150,1)'], [-5, 7, cla(.45)]]) risco(l > 0 ? 0 : M, Y + d, l * M, M / 3, t, k); }
     }
   ]);
 }
