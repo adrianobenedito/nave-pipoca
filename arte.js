@@ -10,8 +10,8 @@ export const TINTA = 0x1b1230;
 export const CORES = ['#ff4d4d', '#ff8c2e', '#ffd23f', '#5fd35f', '#1fb8a6', '#3f8cff', '#5566ff', '#b46bff', '#ff7ac8', '#f4f1ea', '#8a6248', '#3b3650'];
 export const CABELOS = ['Espetado', 'Moicano', 'Black power', 'Rabo de cavalo', 'Boné', 'Gorro'];
 export const CORPOS = [ // cada corpo tem os seus 6 cabelos. visual = cabelo + 6 * pele + 30 * corpo
-  { nome: 'Pipoquinho', cabelos: CABELOS, alt: .4, cabY: .68, cab: 1, ox: .165, oy: .3, qx: .1, braco: .2, perna: .185, sobe: 0, baixa: 0, passo: 1, tecidos: { 1: R.malha, 2: R.malha, 4: R.sarja }, cabA: 0, cabB: .13, rCab: .4, rCorpo: .35, folga: 0 },
-  { nome: 'Piruá', cabelos: ['Boné para trás', 'Touca', 'Balaclava', 'Capuz', 'Trancinhas', 'Black power'], alt: .58, cabY: .75, cab: .77, ox: .142, oy: .37, qx: .07, braco: .225, perna: .265, sobe: .21, baixa: .16, passo: 1.25, tecidos: { 1: R.nylon, 2: R.nylon, 4: R.sarja }, cabA: .06, cabB: .15, rCab: .385, rCorpo: .28, folga: 0 }, // gângster de rua: mais magro e mais alto
+  { nome: 'Pipoquinho', cabelos: CABELOS, alt: .4, cabY: .61, cab: .8, ox: .165, oy: .3, qx: .1, braco: .2, perna: .185, sobe: 0, baixa: 0, passo: 1, tecidos: { 1: R.malha, 2: R.malha, 4: R.sarja }, cabA: .01, cabB: .17, rCab: .335, rCorpo: .385, folga: 0 },
+  { nome: 'Piruá', cabelos: ['Boné para trás', 'Touca', 'Balaclava', 'Capuz', 'Trancinhas', 'Black power'], alt: .58, cabY: .72, cab: .68, ox: .142, oy: .37, qx: .07, braco: .225, perna: .265, sobe: .21, baixa: .16, passo: 1.25, tecidos: { 1: R.nylon, 2: R.nylon, 4: R.sarja }, cabA: .06, cabB: .15, rCab: .345, rCorpo: .305, folga: 0 }, // gângster de rua: mais magro e mais alto
 ];
 export const corpoDe = v => Math.min(CORPOS.length - 1, Math.floor(v / 30)), peleDe = v => Math.floor(v / 6) % 5;
 
@@ -292,10 +292,10 @@ class Unido {
 // alc(d): quanto do dano sobra na distância d. mao/maoD: onde as mãos seguram. vz: distância da câmera. decai: velocidade da animação do tiro.
 export const ARMAS = [
   { nome: 'Pistola', dano: 26, cad: .2, pente: 12, rec: 1.2, esp: .008, som: 'pistola', cor: '#ffd23f', cabeca: 1.7, recuo: .55, fala: 'PÁ!', decai: 6, boca: -.3, luz: .17, mao: [-.045, -.07, -.03], maoD: -.01, braco: .36, vz: -.62, capsula: true, nota: [2, 3, 3] },
-  { nome: 'Fuzil', dano: 11, cad: .095, pente: 30, rec: 1.7, auto: true, esp: .024, som: 'fuzil', cor: '#ff9d3c', cabeca: 1.5, recuo: .3, fala: 'RATATÁ!', decai: 9, boca: -.76, luz: .2, mao: [0, -.035, -.33], maoD: .075, braco: .25, vz: -.66, capsula: true, alc: d => 1.2 - d / 60, min: .6, nota: [2, 4, 4] },
+  { nome: 'Fuzil', dano: 11, cad: .095, pente: 30, rec: 1.7, auto: true, esp: .024, som: 'fuzil', cor: '#ff9d3c', cabeca: 1.5, mata: 'cab', recuo: .3, fala: 'RATATÁ!', decai: 9, boca: -.76, luz: .2, mao: [0, -.035, -.33], maoD: .075, braco: .25, vz: -.66, capsula: true, alc: d => 1.2 - d / 60, min: .6, nota: [2, 4, 4] },
   { nome: 'Escopeta', dano: 10, cad: .85, pente: 5, rec: 1.9, esp: .075, balas: 9, som: 'bum', cor: '#ff6b4a', cabeca: 1.3, recuo: 1.4, fala: 'BUM!', decai: 1.6, boca: -.72, luz: .27, mao: [0, -.065, -.36], maoD: .1, braco: .25, vz: -.66, alc: d => 1.25 - d / 22, min: .3, nota: [5, 1, 1] },
   { nome: 'Lança-granadas', dano: 72, cad: .95, pente: 4, rec: 2.1, esp: 0, proj: true, som: 'tum', cor: '#a6d84a', cabeca: 1, recuo: 1.1, fala: 'TUM!', decai: 2.4, boca: -.65, luz: .18, mao: [0, -.085, -.36], maoD: .09, braco: .25, vz: -.68, nota: [4, 1, 3] },
-  { nome: 'Sniper', dano: 90, cad: 1.35, pente: 5, rec: 2.3, esp: .06, luneta: true, som: 'sniper', cor: '#6fd0ff', cabeca: 2, recuo: 1.8, fala: 'PEI!', decai: .95, boca: -.98, luz: .24, mao: [0, -.045, -.34], maoD: .1, braco: .24, vz: -.7, capsula: true, nota: [5, 1, 5] },
+  { nome: 'Sniper', dano: 90, cad: 1.35, pente: 5, rec: 2.3, esp: .06, luneta: true, som: 'sniper', cor: '#6fd0ff', cabeca: 2, mata: 'vital', recuo: 1.8, fala: 'PEI!', decai: .95, boca: -.98, luz: .24, mao: [0, -.045, -.34], maoD: .1, braco: .24, vz: -.7, capsula: true, nota: [5, 1, 5] },
   { nome: 'Faca', dano: 55, cad: .42, pente: Infinity, rec: 0, esp: 0, faca: true, som: 'faca', cor: '#a9bcff', cabeca: 1, recuo: 0, fala: 'ZÁS!', decai: 2.45, boca: -.3, luz: .2, mao: [-.3, -.1, .1], maoD: .05, braco: .38, vz: -.55, nota: [4, 3, 0] },
   { nome: 'Submetralhadora', dano: 8, cad: .064, pente: 35, rec: 1.4, auto: true, esp: .036, som: 'sub', cor: '#ff7ac8', cabeca: 1.4, recuo: .2, fala: 'TRRRÁ!', decai: 12, boca: -.44, luz: .16, mao: [0, -.05, -.25], maoD: .065, braco: .28, vz: -.62, capsula: true, alc: d => 1.2 - d / 34, min: .45, nota: [1, 5, 2] },
   { nome: 'Revólver', dano: 48, cad: .52, pente: 6, rec: 1.9, esp: .006, som: 'revolver', cor: '#ffb03a', cabeca: 2.1, recuo: 1.1, fala: 'BANG!', decai: 3, boca: -.42, luz: .22, mao: [-.045, -.07, -.01], maoD: .01, braco: .36, vz: -.64, nota: [4, 2, 4] }
@@ -569,14 +569,14 @@ export class Boneco {
   detalhe(longe) { this.longe = longe; this.u.malha.geometry = this.u.borda.geometry = geoCorpo[this.molde][longe ? 1 : 0]; }
   setArma(i, f = 0) { if (i !== 5) f = 0; if (i === this.nArma && f === this.nFaca) return; const era = this.arma, k = i === 5 ? ARMAS.length + f : i; if (era) this.suporte.remove(era); this.nArma = i; this.nFaca = f; this.pegou = 0; this.punho.id = -1; this.arma = i < 0 ? null : this.armas[k] ||= fazArma(i, true, f); if (this.arma) { this.suporte.add(this.arma); if (era) { this.arma.position.copy(era.position); this.arma.quaternion.copy(era.quaternion); this.arma.scale.copy(era.scale); } } }
   some() { this.u.solta(); for (const a of this.armas) a?.userData.u.solta(); }
-  // área de acerto: cápsulas presas ao corpo na pose que está na tela, com ~4 cm de folga. [x, y, z, x, y, z, raio, é cabeça]
+  // área de acerto: cápsulas presas ao corpo na pose que está na tela, com ~4 cm de folga. [x, y, z, x, y, z, raio, é cabeça, zona]; zona: 3 miolo do tronco (sem os ombros), 2 cabeça e tronco, 1 braço, 0 perna e pé
   partes() {
     if (this.alvos) return this.alvos; this.eixo.updateMatrix(); this.corpo.updateMatrix(); this.cabeca.updateMatrix();
-    const l = [], P = this.P, E = this.eixo.matrix, c = v => v.applyMatrix4(this.corpo.matrix), cb = v => c(v.applyMatrix4(this.cabeca.matrix)), poe = (a, b, r, cab = false) => { a = a.clone().applyMatrix4(E); b = b.clone().applyMatrix4(E); l.push([a.x, a.y, a.z, b.x, b.y, b.z, r + P.folga, cab]); };
-    poe(cb(V(0, P.cabA, 0)), cb(V(0, P.cabB, .02)), P.rCab, true); poe(c(V(0, .02, 0)), c(V(0, P.oy + .03, 0)), P.rCorpo);
-    for (const [m, mao] of [[this.bD, this.maoD], [this.bE, this.maoE]]) { poe(m.o.position, m.j.position, .125); poe(m.j.position, mao.position, .115); }
-    this.pn.forEach((m, i) => { const p = this.pes[i].position; poe(m.o.position, m.j.position, .15); poe(m.j.position, p, .13); poe(V(p.x, p.y + .02, p.z + .04), V(p.x, p.y + .02, p.z - .12), .13); });
-    const q = c(V(0, .02, 0)), a = this.pes[0].position, b = this.pes[1].position; poe(q, V((a.x + b.x) / 2, .2, (a.z + b.z) / 2), P.rCorpo); // vão entre as pernas
+    const l = [], P = this.P, E = this.eixo.matrix, c = v => v.applyMatrix4(this.corpo.matrix), cb = v => c(v.applyMatrix4(this.cabeca.matrix)), poe = (a, b, r, zona, cab = false) => { a = a.clone().applyMatrix4(E); b = b.clone().applyMatrix4(E); l.push([a.x, a.y, a.z, b.x, b.y, b.z, r + P.folga, cab, zona]); };
+    poe(cb(V(0, P.cabA, 0)), cb(V(0, P.cabB, .02)), P.rCab, 2, true); poe(c(V(0, .02, 0)), c(V(0, P.oy + .03, 0)), P.rCorpo, 2); poe(c(V(0, .02, 0)), c(V(0, P.oy + .03, 0)), P.ox + .03, 3);
+    for (const [m, mao] of [[this.bD, this.maoD], [this.bE, this.maoE]]) { poe(m.o.position, m.j.position, .125, 1); poe(m.j.position, mao.position, .115, 1); }
+    this.pn.forEach((m, i) => { const p = this.pes[i].position; poe(m.o.position, m.j.position, .15, 0); poe(m.j.position, p, .13, 0); poe(V(p.x, p.y + .02, p.z + .04), V(p.x, p.y + .02, p.z - .12), .13, 0); });
+    const q = c(V(0, .02, 0)), a = this.pes[0].position, b = this.pes[1].position; poe(q, V((a.x + b.x) / 2, .2, (a.z + b.z) / 2), P.rCorpo, 0); // vão entre as pernas
     return this.alvos = l;
   }
   // s: {vel, frente, lado, chao, mira, danca, tiro(0..1), dor(0..1), rec(-1 ou 0..1), golpe(quantos já deu com a faca), exibe(segundos exibindo a faca, ou -1)}
