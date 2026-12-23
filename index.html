@@ -156,5 +156,10 @@ input[type=range]{padding:0;border:0;min-height:30px;background:none;accent-colo
 <div id="pausa" hidden><div><h2>Pausa</h2><p id="pnome"></p><button id="volta">Voltar ao jogo</button><label>Sensibilidade do mouse <input type="range" id="sens" min="0.3" max="2.5" step="0.1"></label><div class="conta"><button id="pmenos" aria-label="Remover um bot">−</button><b id="pbots"></b><button id="pmais" aria-label="Adicionar um bot">+</button></div><button id="nivel"></button><button id="trocamapa"></button><button id="trocatime" hidden></button><button id="trocar">Trocar armas</button><button id="cheia"></button><button id="direto"></button><button id="quali"></button><button id="suave"></button><button id="mudo">Som ligado</button><button id="sair">Sair da partida</button></div></div>
 <div id="criar" hidden><div><h2>Criar partida</h2><div id="modos" role="group" aria-label="Modo de jogo"></div><div id="mapas" role="group" aria-label="Mapa"></div><div class="conta"><button id="cmenos" aria-label="Menos um bot">−</button><b id="cbots"></b><button id="cmais" aria-label="Mais um bot">+</button></div><div id="niveis" role="group" aria-label="Dificuldade dos bots"></div><div class="fila"><button id="naocria">Voltar</button><button id="cria">Criar e entrar</button></div></div></div>
 <div id="escolha" hidden><div><h2>Escolha 3 armas</h2><p id="escnota"></p><div id="cartas"></div><div class="fila"><button id="desiste">Voltar</button><button id="levar"></button></div></div></div>
-<script type="module" src="jogo.js"></script>
+<script>
+// O navegador guarda cada arquivo por alguns minutos. Com a data da publicação no endereço, página e código são sempre da mesma versão. Arquivo .js novo entra nesta lista.
+{ const v = '?v=' + (Date.parse(document.lastModified) || Date.now()), imports = {}, poe = (type, o) => { const s = document.createElement('script'); s.type = type; Object.assign(s, o); document.body.append(s); };
+  for (const a of ['arte', 'deserto', 'hud', 'mapa', 'pintura', 'porto', 'rede', 'som']) imports[`./${a}.js`] = `./${a}.js${v}`;
+  poe('importmap', { textContent: JSON.stringify({ imports }) }); poe('module', { src: 'jogo.js' + v }); }
+</script>
 </body></html>
