@@ -20,6 +20,7 @@ input{font:900 18px Nunito,sans-serif;color:var(--ink);width:100%;min-height:46p
 h1{margin:0;font-size:clamp(38px,6vw,54px);line-height:.95;color:var(--ink)}
 #cartao p{margin:0}label{display:grid;gap:5px}
 .fila{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#corpos{display:grid;grid-template-columns:1fr 1fr;gap:8px}#corpos button{box-shadow:none;font-size:17px;padding:8px 6px;white-space:nowrap}#corpos button[aria-pressed=true]{background:var(--ama)}
 #cores{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
 #peles{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}#peles button{padding:0;min-height:36px;border-radius:14px;box-shadow:none}#peles button[aria-pressed=true]{outline:4px solid var(--ink);outline-offset:2px}
 #cores button{padding:0;min-height:44px;border-radius:14px;box-shadow:none}#cores button[aria-pressed=true]{outline:4px solid var(--ink);outline-offset:2px}
@@ -125,9 +126,10 @@ input[type=range]{padding:0;border:0;min-height:30px;background:none;accent-colo
   <p id="velha" hidden>Saiu uma versão nova. <button id="recarrega" type="button" onclick="location.reload()">Recarregar</button></p>
   <label>Seu nome <input id="nome" maxlength="14" autocomplete="off" spellcheck="false"></label>
   <details id="visual"><summary>Mudar visual</summary>
+    <div id="corpos" role="group" aria-label="Personagem"></div>
     <div id="cores" role="group" aria-label="Cor do boneco"></div>
     <div id="peles" role="group" aria-label="Cor da pele"></div>
-    <div class="fila" id="chapeu"><button id="cha" aria-label="Cabelo anterior">‹</button><span id="chn"></span><button id="chp" aria-label="Próximo cabelo">›</button></div>
+    <div class="fila" id="chapeu"><button id="cha" aria-label="Cabelo ou chapéu anterior">‹</button><span id="chn"></span><button id="chp" aria-label="Próximo cabelo ou chapéu">›</button></div>
   </details>
   <button id="armas"></button>
   <h2>Partidas abertas</h2>
