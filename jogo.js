@@ -3,6 +3,7 @@ import * as M from './mapa.js';
 import { nevoa, pinceladas, Boneco, ARMAS, FACAS, Punho, CORES, CORPOS, corpoDe, peleDe, gomos, PELES, TINTA, fazArma, animaArma, esqueceFormas, Pecas, bola, caixa, tubo, toon, matVert, matContorno, suavizar } from './arte.js';
 import * as Som from './som.js';
 import * as Hud from './hud.js';
+import * as Mira from './mira.js';
 import { SemRede, SalaClaude, SalaMista } from './rede.js';
 
 const $ = i => document.getElementById(i), PI = Math.PI, rnd = (a, b) => a + Math.random() * (b - a), lim = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -976,11 +977,12 @@ function setasTick(dt) {
   }
 }
 let hudEm = 0;
+const emTela = (ang, fov = cam.fov) => Math.tan(ang) * innerHeight / 2 / Math.tan(fov * PI / 360); // de ângulo para px
 const { muda, poeTx, mostra } = Hud;
 let dica = '', miniEm = 0, tabEm = 0;
 function hud(dt) {
   const v = visto(), a = ARMAS[v.w], at = performance.now(); marcaX -= dt; dorT = Math.max(0, dorT - dt * 2.5); fade = Math.max(0, fade - dt * 3);
-  $('dor').style.opacity = Math.max(dorT * .8, v.hp < 30 && !v.morto ? .35 + Math.sin(relogio * 6) * .15 : 0); $('fade').style.opacity = fade; const lun = !!(mirando(v) && a.luneta && !terceira && !v.rec); $('luneta').hidden = !lun; $('mira').hidden = terceira || lun; muda('mira', (4 + (a.faca || a.proj ? 0 : Math.tan(abertura(v)) * innerHeight / 2 / Math.tan(cam.fov * PI / 360)) + coice * 5).toFixed(1), t => $('mira').style.setProperty('--a', t + 'px'));
+  $('dor').style.opacity = Math.max(dorT * .8, v.hp < 30 && !v.morto ? .35 + Math.sin(relogio * 6) * .15 : 0); $('fade').style.opacity = fade; const lun = !!(mirando(v) && a.luneta && !terceira && !v.rec); $('luneta').hidden = !lun; $('mira').hidden = terceira || lun; Mira.abre((a.faca || a.proj ? 0 : emTela(abertura(v))) + coice * 5);
   $('clarao').style.opacity = v.morto ? 0 : cegueira(v) * (cfg.suave ? .96 : 1); let fu = 0; for (const f of fumacas.values()) fu = Math.max(fu, lim((R_FUM * grauF(f) + .55 - Math.hypot(cam.position.x - f.x, cam.position.y - f.y, cam.position.z - f.z)) / .5, 0, 1)); $('nafumaca').style.opacity = fu * .97;
   setasTick(dt);
   if (relogio > avisoAte && $('aviso').firstChild) Hud.aviso('');
@@ -1019,7 +1021,7 @@ function entra(em) { // em: uma partida da lista; sem ela, cria uma nova
   voto = melhor(partida.id, 'voto') || em?.voto || { m: cfg.mapa, ...base }; conf = melhor(partida.id, 'conf') || em?.conf || { n: cfg.nbots, nivel: cfg.nivel, ...base }; poeMapa(voto.m); pPausa();
   eu = new Ent(EU + '.0', true, cfg.nome, cfg.cor, cfg.visual); eu.faca = cfg.faca; recebe(); eu.time = -1; poeTime(eu, modoB() ? menorTime(true) : 0); for (const e of ents.values()) { e.corT = -1; poeTime(e, e.time); } nasce(eu, true); if (modoB()) { equipa(eu, true); trocaVM(); if (pl.f) espera(eu); } ajustaBots(); if (!modoB()) aviso('Valendo!', 'Primeiro a ' + META + ' pontos', 2); trava(); telaCheia(); document.activeElement?.blur();
 }
-function sai() { jogando = false; pausa = false; zoom = false; $('escolha').hidden = true; $('pausa').hidden = $('hud').hidden = true; $('grande').hidden = $('tabela').hidden = true; for (const e of [...ents.values()]) e.some(); limpaSetas(); granadas.splice(0).forEach(g => cena.remove(g.m)); eventos.length = 0; eu = null; voto = null; partida = null; pl = null; loja = false; soltas = []; limpaPips(); olhado = null; pintaLoja(); mostraBomba(); for (const p of pares.values()) p.a = false; listaEra = ''; if (document.fullscreenElement) document.exitFullscreen(); poeMapa(0); modelo.raiz.visible = true; figur.forEach(b => b.raiz.visible = true); $('menu').hidden = $('ajuda').hidden = false; if (travado()) document.exitPointerLock(); rede.publica(estado()); }
+function sai() { Mira.fecha(); jogando = false; pausa = false; zoom = false; $('escolha').hidden = true; $('pausa').hidden = $('hud').hidden = true; $('grande').hidden = $('tabela').hidden = true; for (const e of [...ents.values()]) e.some(); limpaSetas(); granadas.splice(0).forEach(g => cena.remove(g.m)); eventos.length = 0; eu = null; voto = null; partida = null; pl = null; loja = false; soltas = []; limpaPips(); olhado = null; pintaLoja(); mostraBomba(); for (const p of pares.values()) p.a = false; listaEra = ''; if (document.fullscreenElement) document.exitFullscreen(); poeMapa(0); modelo.raiz.visible = true; figur.forEach(b => b.raiz.visible = true); $('menu').hidden = $('ajuda').hidden = false; if (travado()) document.exitPointerLock(); rede.publica(estado()); }
 // ---------- escolha das 3 armas ----------
 let esc = [...cfg.armas]; const cartas = ARMAS.map((a, i) => {
   const b = document.createElement('button'), cv = document.createElement('canvas'), n = el('b', a.nome), s = el('span', ''), st = document.createElement('div'); cv.width = 320; cv.height = 150; s.className = 'vez'; st.className = 'notas';
@@ -1055,6 +1057,7 @@ const pCheia = () => { $('cheia').textContent = 'Tela cheia: ' + (cfg.cheia ? 's
 const pSuave = () => { $('suave').textContent = 'Clarão da bang: ' + (cfg.suave ? 'escuro' : 'branco'); $('clarao').className = cfg.suave ? 'suave' : ''; }; pSuave(); $('suave').onclick = () => { cfg.suave = !cfg.suave; guarda('suave', cfg.suave ? 1 : 0); pSuave(); };
 const pDireto = () => { $('direto').textContent = 'Mouse: ' + (cfg.direto ? 'direto' : 'igual ao do Windows'); }; pDireto(); $('direto').onclick = () => { cfg.direto = !cfg.direto; guarda('direto', cfg.direto ? 1 : 0); pDireto(); };
 const pQuali = () => { $('quali').textContent = 'Gráficos: ' + QUALI[cfg.quali]; }; pQuali(); $('quali').onclick = () => { cfg.quali = (cfg.quali + 1) % 4; guarda('quali', cfg.quali); auto.i = 0; auto.trava = 0; pQuali(); poeQuali(); };
+Mira.monta({ texto: guarda('mira'), salva: t => guarda('mira', t), medida: c => { const a = ARMAS[eu ? eu.w : cfg.armas[0]]; return a.faca || a.proj ? 0 : emTela(a.esp * (a.auto ? .35 + .55 * c : 1), 73); } }); $('miramenu').onclick = $('mirapausa').onclick = Mira.abreTela;
 $('volta').onclick = fechaPausa; $('sair').onclick = sai; $('sens').value = cfg.sens; $('sens').oninput = () => { cfg.sens = +$('sens').value; guarda('sens', cfg.sens); };
 $('mudo').onclick = () => { $('mudo').textContent = Som.alternaMudo() ? 'Som desligado' : 'Som ligado'; };
 // ---------- menu de partidas ----------
