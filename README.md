@@ -13,6 +13,7 @@ Quem abre o mesmo link vê a mesma lista de partidas. Também dá para treinar s
 - Shift: correr
 - Ctrl: agachar
 - C: deslizar
+- Q, F e X: smoke, bang e granada
 - B: loja, no modo bomba
 - Tab: placar
 

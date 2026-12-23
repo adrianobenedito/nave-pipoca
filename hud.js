@@ -38,7 +38,7 @@ export function arma({ w, kit, mun, rec, pip, faca }) {
   muda('pente', a.pente, n => $('balas').style.setProperty('--n', n)); muda('recarrega', recarrega, r => $('arma').classList.toggle('rec', r));
   muda('balas', ((recarrega ? rec : mun / a.pente) * 100).toFixed(0), v => $('balas').style.setProperty('--v', v + '%')); granadas(pip);
 }
-function granadas(pip) { muda('pips', pip.join(), () => [0, 1].forEach(i => { $('pip' + i).className = pip[i] ? '' : 'sem'; $('pip' + i).lastElementChild.textContent = pip[i]; })); }
+function granadas(pip) { muda('pips', pip.join(), () => pip.forEach((_, i) => { $('pip' + i).className = pip[i] ? '' : 'sem'; $('pip' + i).lastElementChild.textContent = pip[i]; })); }
 
 // ---------- placar ----------
 export function placar(lista, eu, meta, cor) { // todos contra todos: a faixa de cada um enche até a meta
@@ -56,7 +56,7 @@ export function times(i, gente, eu) { // uma cabecinha por jogador; quem morreu 
 // ---------- avisos ----------
 export function morte({ q, e, w, cab, eu, cor }) { // quem, com que arma, em quem
   const f = cria('div', q === eu && e !== eu ? 'minha' : e === eu ? 'meu' : ''), nome = p => { const s = cria('b', '', p.nome); s.style.setProperty('--c', CORES[cor(p)]); return s; };
-  if (q && q !== e) { f.append(nome(q), perfil(w, q.faca)); if (cab) f.append(figura('alvinho')); f.append(nome(e)); } else f.append(nome(e), cria('span', '', q === undefined ? 'foi pego pela bomba' : 'se estourou'));
+  if (q && q !== e) { f.append(nome(q), ARMAS[w] ? perfil(w, q.faca) : figura('ardida')); if (cab) f.append(figura('alvinho')); f.append(nome(e)); } else f.append(nome(e), cria('span', '', q === undefined ? 'foi pego pela bomba' : 'se estourou'));
   $('feed').append(f); while ($('feed').children.length > 5) $('feed').firstChild.remove(); setTimeout(() => f.remove(), 5000);
 }
 export function aviso(t, s, tipo = '') {
