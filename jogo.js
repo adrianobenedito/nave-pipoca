@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import * as M from './mapa.js';
-import { Boneco, ARMAS, CORES, CABELOS, PELES, TINTA, fazArma, animaArma, esqueceFormas, Pecas, bola, caixa, tubo, toon, matVert, matContorno, suavizar } from './arte.js';
+import { nevoa, pinceladas, Boneco, ARMAS, CORES, CABELOS, PELES, TINTA, fazArma, animaArma, esqueceFormas, Pecas, bola, caixa, tubo, toon, matVert, matContorno, suavizar } from './arte.js';
 import * as Som from './som.js';
 import { SemRede, SalaClaude, SalaMista } from './rede.js';
 
@@ -28,7 +28,7 @@ render.autoClear = false; render.shadowMap.enabled = true; render.shadowMap.type
 // Qualidade: nitidez da imagem e até onde o contorno aparece. Na automática, desce quando falta quadro e volta a subir quando sobra.
 const NITIDEZ = [1.5, 1.25, 1, .85, .7, .55], QUALI = ['automática', 'alta', 'média', 'baixa'], auto = { i: 0, n: 0, soma: 0, bons: 0, antes: 0, inutil: 0, trava: 0, falhou: NITIDEZ.map(() => -1e9) };
 let escala = 1, contornoAte = Infinity;
-function poeQuali() { const i = cfg.quali ? [0, 2, 4][cfg.quali - 1] : auto.i, d = devicePixelRatio || 1, e = cfg.quali || i ? Math.min(d, NITIDEZ[i] * (d < 1 ? d : 1)) : Math.min(d, 1.5); contornoAte = i < 2 ? Infinity : i < 4 ? 42 : 20; if (e !== escala) { escala = e; tamanho(); } }
+function poeQuali() { const i = cfg.quali ? [0, 2, 4][cfg.quali - 1] : auto.i, d = devicePixelRatio || 1, e = cfg.quali || i ? Math.min(d, NITIDEZ[i] * (d < 1 ? d : 1)) : Math.min(d, 1.5); pinceladas.value = i < 4 ? 1 : 0; contornoAte = i < 2 ? Infinity : i < 4 ? 42 : 20; if (e !== escala) { escala = e; tamanho(); } }
 function ajustaQuali(dt, ag) { // dt em ms, entre dois quadros
   if (cfg.quali || dt > 150 || !jogando || pausa) return; auto.soma += dt; if (++auto.n < 45) return; const m = auto.soma / auto.n, i = auto.i; auto.n = auto.soma = 0;
   if (auto.antes) { auto.inutil = m > auto.antes * .93 ? auto.inutil + 1 : 0; auto.antes = 0; if (auto.inutil >= 2) { auto.i = Math.max(0, i - 2); auto.inutil = 0; auto.trava = ag + 9e4; return poeQuali(); } } // diminuir não ajudou: o limite é outro
@@ -39,7 +39,7 @@ function ajustaQuali(dt, ag) { // dt em ms, entre dois quadros
 const cena = new T.Scene(), fundo = cena.background = new T.Color();
 const cam = new T.PerspectiveCamera(78, 1, .05, 900); cam.rotation.order = 'YXZ';
 const luzes = c => { c.add(new T.HemisphereLight('#e4e6ff', '#8a78b0', 1.75)); const d = new T.DirectionalLight('#fff0d6', 2.1); c.add(d); return d; };
-const sol = luzes(cena); sol.position.set(22, 62, -14); sol.target.position.set(47, 0, 30); cena.add(sol.target); sol.castShadow = true;
+const sol = luzes(cena), amb = cena.children.find(o => o.isHemisphereLight); sol.position.set(22, 62, -14); sol.target.position.set(47, 0, 30); cena.add(sol.target); sol.castShadow = true;
 Object.assign(sol.shadow.camera, { left: -58, right: 58, top: 44, bottom: -44, near: 5, far: 150 }); sol.shadow.mapSize.set(4096, 4096); sol.shadow.bias = -.0012; sol.shadow.normalBias = .09;
 const cena2 = new T.Scene(), cam2 = new T.PerspectiveCamera(60, 1, .01, 10); luzes(cena2).position.set(-1, 2, 1.4);
 function tamanho() { const w = innerWidth, h = innerHeight; render.setPixelRatio(escala); render.setSize(w, h, false); cam.aspect = cam2.aspect = w / h; cam2.updateProjectionMatrix(); cam.updateProjectionMatrix(); }
@@ -475,7 +475,7 @@ function poeMapa(k) {
     minis[k] = [376, 1128].map(w => { const c = document.createElement('canvas'); c.width = w; c.height = w * 240 / 376; M.desenhaMapa(c.getContext('2d'), w / M.W, w > 400); return c; });
   }
   grupos.forEach((g, i) => { g.visible = i === k; }); kits = grupos[k].kits; for (const q of kits) q.volta = 0; fundo.set(M.atual.ceu);
-  const cx = M.W, cz = M.H, r = k === 1 ? 54 : 58; sol.color.set(M.atual.luz || '#fff0d6'); sol.position.set(cx - 25, 62, cz - 44); sol.target.position.set(cx, 0, cz); Object.assign(sol.shadow.camera, { left: -r, right: r, top: r * .76, bottom: -r * .76 }); sol.shadow.camera.updateProjectionMatrix(); render.shadowMap.needsUpdate = true;
+  const cx = M.W, cz = M.H, r = k === 1 ? 54 : 58; sol.color.set(M.atual.luz); sol.intensity = M.atual.forca; nevoa.value.set(M.atual.nevoa); amb.color.set(M.atual.ambiente[0]); amb.groundColor.set(M.atual.ambiente[1]); amb.intensity = M.atual.ambiente[2]; sol.position.set(cx - 25, 62, cz - 44); sol.target.position.set(cx, 0, cz); Object.assign(sol.shadow.camera, { left: -r, right: r, top: r * .76, bottom: -r * .76 }); sol.shadow.camera.updateProjectionMatrix(); render.shadowMap.needsUpdate = true;
 }
 function mudaMapa(v, quem) { // no meio da partida: todos recomeçam no mapa novo
   voto = v; if (v.m === mapa) return; poeMapa(v.m); fim = null; if (modoB() && pl) { soltas = []; loja = false; vi = {}; if (lidera()) { pl.v++; pl.p = [0, 0]; comecaRodada(1); } } for (const e of ents.values()) { e.snaps?.splice(0); if (e.meu) { e.k = e.d = 0; nasce(e, true); } } $('tabela').hidden = true; aviso(M.atual.nome, quem ? quem === 'votação' ? 'Mapa escolhido na votação' : 'Mapa escolhido por ' + quem : 'Mapa trocado, placar zerado', 2.4); pMapa();
@@ -847,7 +847,8 @@ function hudBomba() {
 
 // ---------- arma na mão ----------
 const vm = new T.Group(); cena2.add(vm); let vmArma = null, vmN = -1, coice = 0, sobe = 1; const balanco = { x: 0, y: 0 };
-const braco = () => { const cr = corMao(), c2 = new T.Color(cr).multiplyScalar(.6); return new Pecas().add(bola(.058, 16), PELES[Math.floor((eu ? visto().visual : cfg.visual) / 6)], 0, 0, 0, 0, 0, 0, 1, .95, 1.15).add(tubo(.058, .05), c2, 0, -.025, .06, PI / 2 + .5).add(tubo(.062, .9, .11), cr, 0, -.24, .45, PI / 2 + .5).malha(); };
+const braco = () => { const cr = corMao(), c2 = new T.Color(cr).multiplyScalar(.6), c3 = new T.Color(cr).lerp(new T.Color('#ffffff'), .62), pele = PELES[Math.floor((eu ? visto().visual : cfg.visual) / 6)], p = new Pecas().add(bola(.056, 16), pele, 0, 0, 0, 0, 0, 0, 1, .95, 1.15).add(tubo(.062, .055), c2, 0, -.025, .06, PI / 2 + .5).add(tubo(.062, .9, .11), cr, 0, -.24, .45, PI / 2 + .5);
+  for (let i = 0; i < 4; i++) p.add(bola(.0195, 10), pele, -.043 + i * .0285, .012 - Math.abs(i - 1.5) * .006, -.052 + Math.abs(i - 1.5) * .007, .5, 0, 0, .8, 1.5, 1.15); for (const y of [.16, .23]) p.add(tubo(.0665 + y * .05, .03, .0685 + y * .05, 20), c3, 0, -.012 - y * .479, .0 + y * .878 + .03, PI / 2 + .5); return p.malha(); }; // dedos e listras da manga
 // depois de morrer, 'olhado' é o jogador por cujos olhos se vê; no modo bomba só gente do próprio time
 let olhado = null, antesDele = null; const visto = () => olhado || eu, mirando = e => e === eu ? zoom : e.meu ? !!(e.bot && e.alvo && ARMAS[e.w].luneta && !e.rec) : !!e.zoom;
 const assistiveis = () => [...ents.values()].filter(e => e !== eu && !e.morto && (!modoB() || e.time === eu.time)).sort((a, b) => a.id < b.id ? -1 : 1);

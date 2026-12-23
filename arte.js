@@ -1,6 +1,7 @@
 // Estilo visual: materiais toon com retícula de quadrinhos, contorno, bonecos e armas.
 import * as T from './vendor/three.module.min.js';
 import { RoundedBoxGeometry } from './vendor/RoundedBoxGeometry.js';
+import { L, METROS, pintaEstampas } from './pintura.js';
 
 export const TINTA = 0x1b1230;
 export const CORES = ['#ff4d4d', '#ff8c2e', '#ffd23f', '#5fd35f', '#1fb8a6', '#3f8cff', '#5566ff', '#b46bff', '#ff7ac8', '#f4f1ea', '#8a6248', '#3b3650'];
@@ -11,11 +12,11 @@ export const CABELOS = ['Espetado', 'Moicano', 'Black power', 'Rabo de cavalo', 
 const RETICULA = `
 vec3 getGradientIrradiance( vec3 normal, vec3 lightDirection ) {
   float d = dot( normal, lightDirection );
-  vec2 p = gl_FragCoord.xy / 6.5;
+  vec2 p = gl_FragCoord.xy / 5.;
   p = mat2( .707, -.707, .707, .707 ) * p;
   float r = length( fract( p ) - .5 );
-  float faixa = smoothstep( -.15, .38, d );
-  float luz = d > .38 ? 1. : step( r, faixa * .72 );
+  float faixa = smoothstep( -.02, .26, d );
+  float luz = d > .26 ? 1. : step( r, faixa * .72 );
   return vec3( mix( .3, 1., luz ) );
 }`;
 function comReticula(m) {
@@ -38,6 +39,54 @@ export const contorno = (g = 1, fundo = 0) => new T.ShaderMaterial({
 });
 export const matContorno = contorno(1), matJunta = contorno(1, .2);
 
+// ---------- material dos mapas ----------
+// estampa = (u, v, camada da pintura). Pano e folha balançam com o vento, a água corre.
+export const pinceladas = { value: 1 }, tempo = { value: 0 }, nevoa = { value: new T.Color() }; const estampas = { value: null };
+export const preparaEstampas = () => { estampas.value ||= pintaEstampas(); };
+const VENTO = `attribute vec3 estampa; uniform float tempo;
+  vec3 vento(vec3 p) { float k = floor(estampa.z + .5), f = k == ${L.pano}. ? .045 : k == ${L.folha}. ? .07 : 0.; f *= smoothstep(1.4, 3.2, p.y);
+    return f > 0. ? p + f * vec3(sin(tempo * 1.7 + p.z * 1.3 + p.y), sin(tempo * 2.3 + p.x * 2.1 + p.z * 1.7) * .8, cos(tempo * 1.4 + p.x * 1.1)) : p; }
+`;
+const LUZ_MAPA = `
+vec3 getGradientIrradiance( vec3 normal, vec3 lightDirection ) {
+  float d = dot( normal, lightDirection );
+  return vec3( .82 * smoothstep( .05, .17, d ) + .18 * smoothstep( .5, .62, d ) );
+}`;
+function materialMapa(piso) { // piso: { luz: textura vista de cima com sombras de contato e luzes, tam: tamanho do mapa em metros }
+  const m = new T.MeshToonMaterial({ vertexColors: true });
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { tempo, nevoa, estampas, pinceladas }, piso && { luzPiso: { value: piso.luz }, tamPiso: { value: piso.tam } });
+    s.vertexShader = VENTO + 'varying vec3 vEst, vMundo; varying float vCima;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = vento(transformed); vMundo = transformed; vCima = normal.y; vEst = estampa;');
+    s.fragmentShader = `uniform highp sampler2DArray estampas; uniform float tempo, pinceladas; uniform vec3 nevoa; varying vec3 vEst, vMundo; varying float vCima;
+      ${piso ? 'uniform sampler2D luzPiso; uniform vec2 tamPiso;' : ''}
+      ` + s.fragmentShader.replace('#include <gradientmap_pars_fragment>', LUZ_MAPA).replace('#include <color_fragment>', `#include <color_fragment>
+      { float k = floor(vEst.z + .5); vec2 u = vEst.xy; if (k == ${L.agua}.) u += vec2(tempo * .035, sin(tempo * .7 + u.x * 6.) * .03);
+        if (pinceladas > .5) { float e = texture(estampas, vec3(u, k)).r * 2.; diffuseColor.rgb *= e < 1. ? mix(vec3(.16, .08, .26), vec3(1.), e) : vec3(1. + (e - 1.) * .75); }
+        ${piso ? 'diffuseColor.rgb *= texture2D(luzPiso, vMundo.xz / tamPiso).rgb * 2.;' : 'diffuseColor.rgb *= mix(mix(vec3(.62, .55, .74), vec3(1.), smoothstep(-.05, .75, vMundo.y)), vec3(1.), smoothstep(.3, .8, vCima));'} }`)
+        .replace('#include <opaque_fragment>', `float longe = length(vViewPosition); outgoingLight = mix(outgoingLight, nevoa, clamp((longe - 14.) / 150., 0., .5));
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'mapa' + (piso ? 1 : 0); return m;
+}
+export const matMapa = materialMapa(), matPiso = (luz, w, h) => materialMapa({ luz, tam: new T.Vector2(w, h) });
+const matContornoMapa = contorno(1); matContornoMapa.uniforms.tempo = tempo; matContornoMapa.vertexShader = VENTO + matContornoMapa.vertexShader.replace('vec4(position,1.)', 'vec4(vento(position),1.)');
+// Camada de cada cor quando a peça não diz qual é. Para dizer: '#rrggbb/camada'.
+const CAMADA = {}; for (const [k, l] of [[L.madeira, '#d99a4e #c98440 #e3ab62 #8a5a34 #b97e50 #a86f45 #a9683f #d0574a #e8b04a #c9b06a #7a4a3a #c78f45'], [L.metal, '#4a4468 #6d6790 #8a86a6 #5b7f9c #6d7a6a #5d667c #5a6bb8 #8794d6'], [L.tijolo, '#d98a5c #c98f63 #d9694a #e0854a #c9573f'], [L.agua, '#37b6d6'], [L.rocha, '#b8653d #d58450'], [L.reboco, '#9fc9c0 #ddd0a6 #f0e4bd #cbbb8c']]) for (const c of l.split(' ')) CAMADA[c] = k;
+const MUNDO = new Set([L.pisoNave, L.pisoPedra, L.reboco, L.rocha, L.agua, L.painel, L.rodape, L.azulejo, L.tijolo]); // desenho preso ao mundo; os outros acompanham a peça
+const eA = new T.Vector3(), eB = new T.Vector3(), eC = new T.Vector3(), eN = new T.Vector3(), eS = new T.Vector3();
+function estampa(geo, k, s, pos, o, i, n) { // s: escala da peça; pos: posições já no mundo
+  const g = pronta(geo), p = g.attributes.position, uv = g.attributes.uv, m = METROS[k], mundo = MUNDO.has(k), redondo = !mundo && uv && /Cylinder|Cone/.test(geo.type), q = geo.parameters || {}; if (!g.boundingBox) g.computeBoundingBox(); g.boundingBox.getSize(eS).multiply(s);
+  const vs = [eA, eB, eC], alto = k === L.painel || k === L.rodape;
+  for (let t = 0; t < n; t += 3) {
+    vs.forEach((v, j) => mundo ? v.fromArray(pos, (i + t + j) * 3) : v.fromBufferAttribute(p, t + j).multiply(s)); eN.subVectors(eB, eA).cross(vP.subVectors(eC, eA)); const x = Math.abs(eN.x), y = Math.abs(eN.y), z = Math.abs(eN.z), e = y >= x && y >= z ? 1 : x > z ? 0 : 2;
+    for (let j = 0; j < 3; j++) {
+      const v = vs[j]; let a = e === 0 ? v.z : v.x, b = e === 1 ? v.z : v.y, A = e === 0 ? eS.z : eS.x, B = e === 1 ? eS.z : eS.y;
+      if (redondo && e !== 1) { a = uv.getX(t + j) * Math.max(1, Math.round(6.283 * Math.max(q.radiusBottom || q.radius || 0, q.radiusTop || 0) * s.x / m)) * m; if (k === L.madeira) { const c = a; a = b; b = c; } } else if (!mundo && B > A * 1.05) { const c = a; a = b; b = c; }
+      const w = (i + t + j) * 3; o[w] = a / m; o[w + 1] = alto ? p.getY(t + j) / q.height + .5 : b / m; o[w + 2] = k;
+    }
+  }
+}
+
 // ---------- geometria ----------
 // Normais médias por posição, para o contorno não abrir nas quinas.
 export function suavizar(geo) {
@@ -54,7 +103,7 @@ export function suavizar(geo) {
 }
 // Versão pronta para juntar: sem índice e com as normais do contorno. Fica guardada na própria forma.
 const pronta = geo => geo.userData.pronta ||= suavizar(geo.index ? geo.toNonIndexed() : geo);
-const corDe = c => typeof c === 'string' && c[0] === '@' ? { r: -c[1], g: 0, b: 0 } : new T.Color(c); // '@n' = cor n da paleta do boneco
+const corDe = c => typeof c === 'string' && c[7] === '/' ? new T.Color(c.slice(0, 7)) : typeof c === 'string' && c[0] === '@' ? { r: -c[1], g: 0, b: 0 } : new T.Color(c); // '@n' = cor n da paleta do boneco
 const mM = new T.Matrix4(), mN = new T.Matrix3(), vP = new T.Vector3(), vE = new T.Vector3(), qE = new T.Quaternion(), eE = new T.Euler();
 function despeja(g, m, o, i) { // copia a forma g, transformada por m, para os vetores de o a partir do vértice i
   const n = g.attributes.position.count, p = g.attributes.position, a = g.attributes.normal, b = g.attributes.nsuave; mN.getNormalMatrix(m);
@@ -66,12 +115,13 @@ const monta = o => { const g = new T.BufferGeometry(); for (const k in o) g.setA
 export class Pecas {
   constructor() { this.l = []; }
   add(geo, cor, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) { this.l.push([geo, cor, x, y, z, rx, ry, rz, sx, sy, sz]); return this; }
-  geo(l = this.l) {
+  geo(l = this.l, mapa = false) {
     let n = 0, i = 0; for (const [g] of l) n += pronta(g).attributes.position.count;
-    const o = {}; for (const k of ['position', 'normal', 'nsuave', 'color']) o[k] = new Float32Array(n * 3);
+    const o = {}; for (const k of ['position', 'normal', 'nsuave', 'color', ...(mapa ? ['estampa'] : [])]) o[k] = new Float32Array(n * 3);
     for (const [g, cor, x, y, z, rx, ry, rz, sx, sy, sz] of l) {
       const c = corDe(cor), q = despeja(pronta(g), mM.compose(vP.set(x, y, z), qE.setFromEuler(eE.set(rx, ry, rz)), vE.set(sx, sy, sz)), o, i);
       for (let j = i; j < i + q; j++) { o.color[j * 3] = c.r; o.color[j * 3 + 1] = c.g; o.color[j * 3 + 2] = c.b; }
+      if (mapa) estampa(g, typeof cor === 'string' ? cor[7] === '/' ? +cor.slice(8) : CAMADA[cor] || 0 : 0, vE, o.position, o.estampa, i, q);
       i += q;
     }
     return monta(o);
@@ -82,9 +132,9 @@ export class Pecas {
     return m;
   }
   // Mapas: uma malha por quadra de t metros, para a placa de vídeo pular o que está fora da tela.
-  blocos(t = 14, borda = matContorno) {
+  blocos(t = 14, borda = matContornoMapa) {
     const q = new Map(), r = new T.Group(); for (const p of this.l) { const k = Math.floor(p[2] / t) + ',' + Math.floor(p[4] / t); q.has(k) ? q.get(k).push(p) : q.set(k, [p]); }
-    for (const l of q.values()) { const g = this.geo(l), m = new T.Mesh(g, matVert); g.computeBoundingSphere(); m.castShadow = m.receiveShadow = true; r.add(m); if (borda) { const b = new T.Mesh(g, borda); b.userData.longe = g.boundingSphere; m.add(b); } }
+    for (const l of q.values()) { const g = this.geo(l, true), m = new T.Mesh(g, matMapa); g.computeBoundingSphere(); m.castShadow = m.receiveShadow = true; r.add(m); if (borda) { const b = new T.Mesh(g, borda); b.userData.longe = g.boundingSphere; m.add(b); } }
     return r;
   }
 }
@@ -93,10 +143,26 @@ let formas = new Map(); const forma = (k, f) => { let g = formas.get(k); if (!g)
 export const esqueceFormas = () => { formas = new Map(); };
 let leve = false; const faces = s => leve ? Math.max(6, Math.round(s * .58)) : s; // versão com menos triângulos, para o que é visto de longe
 export const caixa = (w, h, d, r = Math.min(w, h, d) * .22) => leve ? caixaLeve(w, h, d, r) : forma(`c${w},${h},${d},${r}`, () => new RoundedBoxGeometry(w, h, d, 2, r));
-export const caixaLeve = (w, h, d, r = Math.min(w, h, d) * .22) => forma(`l${w},${h},${d},${r}`, () => new RoundedBoxGeometry(w, h, d, 1, r)); // um terço dos triângulos, para o cenário
+export const caixaLeve = (w, h, d, r = Math.min(w, h, d) * .22) => forma(`l${w},${h},${d},${r}`, () => Math.min(w, h, d) < .1 && !leve ? new T.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 1, r)); // um terço dos triângulos, para o cenário
 export const bola = (r, q = 18, s = faces(q)) => forma(`b${r},${s}`, () => new T.SphereGeometry(r, s, Math.ceil(s * .7)));
 export const tubo = (r, h, r2 = r, q = 16, s = faces(q)) => forma(`t${r},${h},${r2},${s}`, () => new T.CylinderGeometry(r2, r, h, s));
 export const rosca = (r, t, q = 20, s = faces(q)) => forma(`r${r},${t},${s},${leve}`, () => new T.TorusGeometry(r, t, leve ? 6 : 8, s));
+
+// Tubo com o eixo torto: raio(t) e eixo(t) com t de 0 a 1. Serve para mecha de cabelo, cacto e galho.
+export function torto(raio, eixo, voltas = 6, lados = 8, onda = 0) {
+  const p = [], ix = [], a = new T.Vector3(), b = new T.Vector3(), q = new T.Quaternion(), v = new T.Vector3();
+  for (let i = 0; i <= voltas; i++) { const t = i / voltas; a.copy(eixo(t)); b.copy(eixo(Math.min(1, t + .02))).sub(eixo(Math.max(0, t - .02))).normalize(); q.setFromUnitVectors(new T.Vector3(0, 1, 0), b); for (let j = 0; j < lados; j++) { const g = j * Math.PI * 2 / lados, r = Math.max(.0004, raio(t)) * (1 + (j % 2 ? -onda : onda)); v.set(Math.cos(g) * r, 0, Math.sin(g) * r).applyQuaternion(q).add(a); p.push(v.x, v.y, v.z); } }
+  for (let i = 0; i < voltas; i++) for (let j = 0; j < lados; j++) { const A = i * lados + j, B = i * lados + (j + 1) % lados, C = A + lados, D = B + lados; ix.push(A, C, B, B, C, D); }
+  for (let j = 1; j < lados - 1; j++) { const f = voltas * lados; ix.push(0, j, j + 1, f, f + j + 1, f + j); }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); return g;
+}
+export const mecha = (r, h, curva = .3) => forma(`m${r},${h},${curva},${leve}`, () => torto(t => r * Math.sqrt(1 - t) * (1 - t * .25), t => new T.Vector3(0, h * t, curva * h * t * t), leve ? 3 : 5, leve ? 5 : 8)); // sai para +Y e cai para +Z
+export const folhaPalma = (c, w, cai) => forma(`f${c},${w},${cai}`, () => { // folha comprida em +X, com dentes, dobrada no meio
+  const p = [], n = 14, sec = i => { const t = i / n, x = c * t * (1 - cai * .16 * t), y = c * (.3 * t - cai * t * t), l = w * Math.sin(Math.PI * Math.min(1, t * .9 + .1)) * (i % 2 ? 1 : .55) + .012; return [[x, y + .05, 0], [x + .05, y - l * .42, l], [x, y - .02, 0], [x + .05, y - l * .42, -l]]; };
+  for (let i = 0; i < n; i++) { const a = sec(i), b = sec(i + 1); for (let j = 0; j < 4; j++) { const k = (j + 1) % 4; p.push(...a[j], ...a[k], ...b[j], ...a[k], ...b[k], ...b[j]); } }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g;
+});
+export const pedraG = (sem, r = 1) => forma(`p${sem},${r}`, () => { const g = new T.IcosahedronGeometry(r, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + .13 * Math.sin(x * 5.1 / r + sem * 3) * Math.cos(z * 4.3 / r + sem) + .09 * Math.sin(y * 7 / r + sem * 5); p.setXYZ(i, x * k, y * k, z * k); } g.computeVertexNormals(); return g; });
 
 function peca(geo, mat, x = 0, y = 0, z = 0, borda = true) {
   geo = pronta(geo);
@@ -124,7 +190,7 @@ function juntaPecas(nos) { // nos: peças móveis; o que estiver pendurado nelas
   nos.forEach((o, i) => poe(o, i, new T.Matrix4()));
   const o = {}; for (const k of ['position', 'normal', 'nsuave', 'color', 'tipo']) o[k] = new Float32Array(n * 3); let i = 0;
   for (const [g, m, osso, mat, borda, avesso] of l) {
-    const q = despeja(g, m, o, i), cg = mat.vertexColors && g.attributes.color, c = mat.pal ? { r: -mat.pal, g: 0, b: 0 } : mat.color;
+    const q = despeja(g, m, o, i), cg = mat.vertexColors && g.attributes.color, c = mat.pal ? { r: -mat.pal, g: mat.escuro || 1, b: 0 } : mat.color;
     for (let j = 0; j < q; j++) { const k = (i + j) * 3; if (cg) o.color.set([cg.getX(j), cg.getY(j), cg.getZ(j)], k); else { o.color[k] = c.r; o.color[k + 1] = c.g; o.color[k + 2] = c.b; } o.tipo[k] = osso; o.tipo[k + 1] = mat.isMeshBasicMaterial ? 1 : 0; o.tipo[k + 2] = borda; }
     if (avesso) for (let k = i * 3; k < (i + q) * 3; k += 9) for (const a of Object.values(o)) for (let e = 0; e < 3; e++) { const t = a[k + 3 + e]; a[k + 3 + e] = a[k + 6 + e]; a[k + 6 + e] = t; }
     if (avesso) for (let k = i * 3; k < (i + q) * 3; k++) o.normal[k] *= -1;
@@ -134,12 +200,12 @@ function juntaPecas(nos) { // nos: peças móveis; o que estiver pendurado nelas
 }
 class Unido {
   constructor(nos, pais, geo, paleta) {
-    this.nos = nos; this.pais = pais; this.v = new Float32Array(nos.length * 12); this.m = nos.map(() => new T.Matrix4()); const N = nos.length * 3, us = { ossos: { value: this.v }, paleta: { value: paleta || Array.from({ length: 6 }, () => new T.Color()) } };
+    this.nos = nos; this.pais = pais; this.v = new Float32Array(nos.length * 12); this.m = nos.map(() => new T.Matrix4()); const N = nos.length * 3, us = { ossos: { value: this.v }, paleta: { value: paleta || Array.from({ length: 8 }, () => new T.Color()) } };
     const mt = this.mat = new T.MeshToonMaterial({ vertexColors: true }); mt.defines = { NOSSOS: N }; mt.customProgramCacheKey = () => 'unido' + N;
     mt.onBeforeCompile = s => {
       Object.assign(s.uniforms, us);
-      s.vertexShader = OSSO + 'uniform vec3 paleta[6]; varying float vAceso;\n' + s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nif (vColor.r < -.5) vColor.rgb = paleta[int(.5 - vColor.r)]; vAceso = tipo.y;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = giraOsso(objectNormal);').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = noOsso(transformed);');
-      s.fragmentShader = 'varying float vAceso;\n' + s.fragmentShader.replace('#include <gradientmap_pars_fragment>', RETICULA).replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, diffuseColor.rgb, vAceso);\n#include <opaque_fragment>');
+      s.vertexShader = OSSO + 'uniform vec3 paleta[8]; varying float vAceso;\n' + s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nif (vColor.r < -.5) vColor.rgb = paleta[int(.5 - vColor.r)] * (vColor.g > .1 ? vColor.g : 1.); vAceso = tipo.y;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = giraOsso(objectNormal);').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = noOsso(transformed);');
+      s.fragmentShader = 'varying float vAceso;\n' + s.fragmentShader.replace('#include <gradientmap_pars_fragment>', RETICULA).replace('#include <opaque_fragment>', 'float aro = 1. - abs(dot(normalize(vViewPosition), normal)); outgoingLight += (diffuseColor.rgb * .55 + .1) * smoothstep(.56, .66, aro) * smoothstep(-.35, .5, normal.y + normal.x * .5);\noutgoingLight = mix(outgoingLight, diffuseColor.rgb, vAceso);\n#include <opaque_fragment>');
     };
     const mb = new T.ShaderMaterial({ side: T.BackSide, defines: { NOSSOS: N }, uniforms: { ossos: us.ossos, cor: { value: new T.Color(TINTA) } }, fragmentShader: matContorno.fragmentShader, vertexShader: OSSO + `attribute vec3 nsuave;
       void main(){ if (tipo.z < .5) { gl_Position = vec4(2., 2., 2., 1.); return; } vec4 p = modelViewMatrix * vec4(noOsso(position), 1.); vec3 n = giraOsso(nsuave); n = dot(n, n) > 0. ? normalize(normalMatrix * n) : vec3(0.);
@@ -240,13 +306,17 @@ export function animaArma(g, tiro, rec, mao, brilho = 1) {
 // ---------- cabelos ----------
 const CAB = ['#5a2f1c', '#ff5ca8', '#2a1c22', '#e0893a', '#6b3f22', '#f2cf6b'];
 function fazCabelo(i, corRoupa) { // cabeça centrada em 0, raio .34, rosto em -Z
-  const p = new Pecas(), c = CAB[i], cone = (r, h, x, y, z, rx, rz) => p.add(new T.ConeGeometry(r, h, 8), c, x, y, z, rx, 0, rz), calota = (cor, r = .352, a = 1.35, rx = .32) => p.add(new T.SphereGeometry(r, 22, 10, 0, Math.PI * 2, 0, a), cor, 0, .012, .012, rx);
-  if (i === 0) { p.add(bola(.358, 24), c, 0, .1, .072, 0, 0, 0, 1.02, .84, .93); for (const [x, y, z, r] of [[-.2, .27, -.18, .12], [-.06, .32, -.22, .14], [.09, .32, -.21, .14], [.22, .24, -.16, .11], [0, .41, -.01, .145], [-.16, .36, .03, .135], [.16, .38, .03, .135], [-.05, .34, .2, .13], [.12, .3, .22, .12]]) cone(r, .26, x, y, z, z * 1.4, -.5 - x * .8); }
-  if (i === 1) { calota('#5a3550', .346); for (let k = 0; k < 6; k++) { const a = -1 + k * .42; cone(.085, .34 - Math.abs(k - 2) * .03, 0, Math.cos(a) * .44, Math.sin(a) * .44, a, 0); } }
-  if (i === 2) { calota(c, .355, 1.4, .4); for (let k = 0; k < 30; k++) { const y = 1 - k / 30 * 1.25, r = Math.sqrt(1 - y * y), a = k * 2.4, x = Math.cos(a) * r, z = Math.sin(a) * r; if (z < -.45 && y < .62) continue; p.add(bola(.14, 9), c, x * .37, y * .38 + .06, z * .37 + .03); } }
-  if (i === 3) { calota(c, .355, 1.42, .38); p.add(bola(.15, 14), c, .13, .22, -.21, 0, 0, -.5, 1.25, .7, .7).add(bola(.12, 14), c, -.14, .24, -.2, 0, 0, .4, 1.1, .7, .7).add(rosca(.06, .025), '#ffd23f', 0, .16, .37, .5).add(bola(.11, 14), c, 0, .1, .47, .5, 0, 0, 1, 1.3, 1).add(new T.ConeGeometry(.1, .36, 10), c, 0, -.12, .5, Math.PI + .15); }
-  if (i === 4) { calota(c, .35, 1.75, .5); p.add(new T.SphereGeometry(.366, 22, 10, 0, Math.PI * 2, 0, 1.25), corRoupa, 0, .035, 0, .06).add(tubo(.24, .03, .24, 22), corRoupa, 0, .15, -.27, .16, 0, 0, 1, 1, .95).add(bola(.03), '#fff6e6', 0, .405, 0).add(caixa(.12, .09, .02, .008), '#fff6e6', 0, .26, -.262, -.75); }
-  if (i === 5) { calota(c, .35, 1.8, .5); p.add(new T.SphereGeometry(.375, 22, 12, 0, Math.PI * 2, 0, 1.3), corRoupa, 0, .03, .01, .2, 0, 0, 1, 1.1, 1).add(rosca(.345, .055, 26), '#fff6e6', 0, .14, -.01, Math.PI / 2 + .2).add(bola(.09), '#fff6e6', 0, .47, .08); for (const s of [-1, 1]) p.add(bola(.09), c, s * .3, -.08, .06, 0, 0, 0, .6, 1.6, .9); }
+  const p = new Pecas(), c = CAB[i], c2 = '#' + new T.Color(c).lerp(new T.Color('#ffb070'), .16).getHexString(), calota = (cor, r = .352, a = 1.35, rx = .32) => p.add(new T.SphereGeometry(r, 22, 10, 0, Math.PI * 2, 0, a), cor, 0, .012, .012, rx);
+  const tufo = (r, h, x, y, z, rx, ry, rz, cor = c, curva = .35) => p.add(mecha(r, h, curva), cor, x, y, z, rx, ry, rz);
+  if (i === 0) {
+    p.add(bola(.358, 24), c, 0, .1, .072, 0, 0, 0, 1.02, .84, .93); // topete para o lado, mechas curvas e nuca
+    for (const [x, y, z, r, h, rx, rz, k] of [[-.23, .2, -.2, .11, .27, -.75, .75, 0], [-.1, .27, -.25, .13, .33, -.85, .3, 1], [.06, .29, -.25, .14, .36, -.8, -.25, 0], [.21, .22, -.2, .11, .27, -.7, -.8, 1], [0, .36, -.05, .15, .36, -.25, .12, 0], [-.18, .32, .02, .14, .32, -.1, .6, 0], [.18, .33, .02, .14, .33, -.1, -.55, 0], [-.06, .34, .16, .14, .32, .5, .2, 1], [.12, .3, .2, .13, .3, .7, -.35, 0], [-.2, .2, .22, .12, .26, 1.1, .6, 0], [.25, .14, .2, .12, .25, 1.1, -.8, 0], [0, .16, .32, .14, .26, 1.5, 0, 0], [-.13, -.04, .3, .1, .22, 2.3, .3, 0], [.13, -.04, .3, .1, .22, 2.3, -.3, 0], [-.33, .02, -.08, .06, .2, Math.PI, 0, 0], [.33, .02, -.08, .06, .2, Math.PI, 0, 0]]) tufo(r, h * .88, x, y, z, rx, 0, rz, k ? c2 : c);
+  }
+  if (i === 1) { calota('#5a3550', .346); for (let k = 0; k < 7; k++) { const a = -1.05 + k * .38; tufo(.1, .4 - Math.abs(k - 2.4) * .035, 0, Math.cos(a) * .3, Math.sin(a) * .3, a + .1, 0, 0, c, .45); tufo(.055, .3 - Math.abs(k - 2.4) * .03, (k % 2 ? .05 : -.05), Math.cos(a + .1) * .31, Math.sin(a + .1) * .31, a + .2, 0, k % 2 ? -.2 : .2, '#ffa6d0', .45); } }
+  if (i === 2) { calota(c, .355, 1.4, .4); for (let k = 0; k < 30; k++) { const y = 1 - k / 30 * 1.25, r = Math.sqrt(1 - y * y), a = k * 2.4, x = Math.cos(a) * r, z = Math.sin(a) * r; if (z < -.45 && y < .62) continue; p.add(bola(.14, 9), k % 5 === 1 ? '#45303a' : c, x * .37, y * .38 + .06, z * .37 + .03); } }
+  if (i === 3) { calota(c, .355, 1.42, .38); for (const s of [-1, 1]) { tufo(.055, .27, s * .315, .1, -.1, Math.PI - .1, 0, s * .06, c2, -.2); } p.add(bola(.15, 14), c, .13, .22, -.21, 0, 0, -.5, 1.25, .7, .7).add(bola(.12, 14), c, -.14, .24, -.2, 0, 0, .4, 1.1, .7, .7).add(rosca(.06, .025), '#ffd23f', 0, .16, .37, .5).add(bola(.11, 14), c, 0, .1, .47, .5, 0, 0, 1, 1.3, 1).add(new T.ConeGeometry(.1, .36, 10), c, 0, -.12, .5, Math.PI + .15); }
+  if (i === 4) { calota(c, .35, 1.75, .5); for (const s of [-1, 1]) { tufo(.06, .16, s * .31, .02, -.1, Math.PI, 0, 0, c2); for (let k = 0; k < 2; k++) tufo(.09, .2, s * (.09 + k * .13), -.02, .29 - k * .06, 2.5, 0, s * -.2, k ? c2 : c); } p.add(new T.SphereGeometry(.366, 22, 10, 0, Math.PI * 2, 0, 1.25), corRoupa, 0, .035, 0, .06).add(tubo(.24, .03, .24, 22), corRoupa, 0, .15, -.27, .16, 0, 0, 1, 1, .95).add(bola(.03), '#fff6e6', 0, .405, 0).add(caixa(.12, .09, .02, .008), '#fff6e6', 0, .26, -.262, -.75); }
+  if (i === 5) { calota(c, .35, 1.8, .5); p.add(new T.SphereGeometry(.375, 22, 12, 0, Math.PI * 2, 0, 1.3), corRoupa, 0, .03, .01, .2, 0, 0, 1, 1.1, 1).add(rosca(.345, .055, 26), '#fff6e6', 0, .14, -.01, Math.PI / 2 + .2).add(bola(.09), '#fff6e6', 0, .47, .08); for (const s of [-1, 1]) { p.add(bola(.09), c, s * .3, -.08, .06, 0, 0, 0, .6, 1.6, .9); tufo(.07, .3, s * .3, .08, -.1, Math.PI - .1, 0, s * -.1, c2, .2); tufo(.08, .2, s * .17, .16, -.3, Math.PI * .75, 0, s * .9, c, .2); } }
   return p.malha();
 }
 
@@ -265,7 +335,8 @@ class Membro { // dois ossos com cotovelo/joelho resolvido por IK
 }
 const dobraJ = V(0, 0, -1), dobraD = V(.8, -.8, .2), dobraE = V(-.8, -.8, .2);
 
-const tinta = pal => ({ pal }), matMasc = toon('#2f3142', { side: T.DoubleSide }), matTenis = toon('#fff6e6'), geoCorpo = []; // tinta(n): cor n da paleta de cada boneco
+const tOrelha = { pal: 3, escuro: .72 };
+const tinta = pal => ({ pal }), matMasc = toon('#2f3142', { side: T.DoubleSide }), matTenis = toon('#fff6e6'), matDobra = toon('#50546c'), matPalp = new T.MeshBasicMaterial({ color: TINTA }), geoCorpo = []; // tinta(n): cor n da paleta de cada boneco
 export class Boneco {
   constructor(cor, visual = 0, molde = false) {
     this.raiz = new T.Group(); this.eixo = new T.Group(); this.suporte = new T.Group(); this.raiz.add(this.suporte); // eixo guarda a pose e não é desenhado; a arma vai no suporte
@@ -274,44 +345,49 @@ export class Boneco {
     const t = new T.Mesh(gTronco, tinta(1)); t.add(new T.Mesh(gTronco, matJunta)); cp.add(t);
     cp.add(peca(tubo(.085, .16), tinta(3), 0, .42, 0, matJunta)); // pescoço
     const quadril = peca(bola(.19, 18), tinta(4), 0, .01, 0, matJunta); quadril.scale.set(1.02, .62, .9); cp.add(quadril);
+    for (let i = 0; i < 18; i++) { const a = i * .349, g = new T.Mesh(caixa(.008, .05, .01, .002), tinta(1)); g.position.set(Math.sin(a) * .238, .025, Math.cos(a) * .238); g.rotation.y = a; cp.add(g); } // canelado da barra
     const barra = peca(rosca(.205, .032, 24), tinta(2), 0, .025, 0, matJunta); barra.rotation.x = Math.PI / 2; cp.add(barra);
     const capuz = peca(rosca(.155, .062, 20), tinta(2), 0, .375, .045, matJunta); capuz.rotation.x = Math.PI / 2 + .35; cp.add(capuz); const cap2 = peca(bola(.15, 16), tinta(2), 0, .31, .19, matJunta); cap2.scale.set(1, 1, .6); cp.add(cap2);
-    for (const s of [-1, 1]) { const c = peca(tubo(.011, .13, .011, 8), matTenis, s * .055, .275, -.185); c.rotation.x = .25; cp.add(c); }
+    for (const s of [-1, 1]) { const c = peca(tubo(.011, .13, .011, 8), matTenis, s * .055, .275, -.185); c.rotation.x = .25; cp.add(c); const n = peca(tubo(.016, .03, .016, 8), tinta(2), s * .055, .205, -.203); n.rotation.x = .25; cp.add(n); const h = peca(rosca(.018, .007, 10), tinta(2), s * .055, .338, -.163, false); h.rotation.x = .5; cp.add(h); }
     // cabeça
     const cb = this.cabeca = new T.Group(); cb.position.y = .68; cp.add(cb);
     const rosto = peca(bola(.34, 28), tinta(3)); rosto.scale.set(1.02, .97, .97); cb.add(rosto);
-    for (const s of [-1, 1]) { const o = peca(bola(.075, 12), tinta(3), s * .345, -.015, .02); o.scale.set(.6, 1, .8); cb.add(o); }
+    for (const s of [-1, 1]) { const o = peca(bola(.075, 12), tinta(3), s * .345, -.015, .02); o.scale.set(.6, 1, .8); cb.add(o); const d = new T.Mesh(bola(.044, 10), tOrelha); d.scale.set(.35, 1, .8); d.position.set(s * .384, -.01, .012); cb.add(d); }
     // máscara de pano: cobre nariz e boca, com pregas e elástico
     const masc = r => new T.SphereGeometry(r, 24, 12, Math.PI * 1.5 - 1.12, 2.24, Math.PI * .505, .95), mk = peca(masc(.362), matMasc); mk.scale.set(1.02, .97, 1.02); cb.add(mk);
     const borda = peca(new T.TorusGeometry(.362, .012, 6, 26, 2.24), tinta(1), 0, -.006, 0, false); borda.rotation.set(Math.PI / 2, 0, -Math.PI / 2 - 1.12); borda.scale.set(1.02, 1.02, 1); cb.add(borda);
     for (let i = -2; i <= 2; i++) { const x = i * .046, y = -.16, g = new T.Mesh(new T.CapsuleGeometry(.0095, .045, 4, 8), brilho); g.position.set(x, y, -Math.sqrt(.372 * .372 - x * x - y * y)); g.rotation.x = -.45; cb.add(g); } // costura
     cb.add(peca(bola(.055, 12), matMasc, 0, -.07, .35)); this.pontas = [-1, 1].map(s => { const g = new T.Group(); g.position.set(s * .03, -.08, .37); g.rotation.z = s * .35; const c = peca(new T.ConeGeometry(.055, .23, 10), matMasc, 0, -.1, 0); c.scale.z = .4; g.add(c); cb.add(g); return g; });
+    for (const [y, l] of [[-.1, .9], [-.215, .62]]) { const q = Math.sqrt(.366 * .366 - y * y), d = new T.Mesh(new T.TorusGeometry(q, .005, 4, 20, l * 2), matDobra); d.position.y = y; d.rotation.set(Math.PI / 2, 0, -Math.PI / 2 - l); d.scale.set(1.02, 1.03, 1); cb.add(d); } // pregas do pano
     const nariz = peca(bola(.05, 12), matMasc, 0, -.055, -.362, false); nariz.scale.set(1, .9, .7); cb.add(nariz);
     for (const s of [-1, 1]) { const e = new T.Mesh(new T.TorusGeometry(.07, .009, 5, 14, Math.PI * 1.2), matMasc); e.position.set(s * .345, -.05, -.01); e.rotation.y = Math.PI / 2; cb.add(e); }
     // olhos e sobrancelhas
     this.olhos = [-1, 1].map(s => {
       const o = new T.Group(); o.position.set(s * .125, .075, -.3); o.rotation.y = -s * .3;
       const b = peca(bola(.082, 16), olhoB); b.scale.set(.9, 1.18, .45); o.add(b);
-      const p = new T.Mesh(bola(.046, 12), olhoP); p.scale.set(.95, 1.2, .5); p.position.set(-s * .012, -.004, -.024); o.add(p);
-      const l = new T.Mesh(bola(.016, 8), brilho); l.position.set(.016, .026, -.05); o.add(l); cb.add(o); return o;
+      const ir = new T.Mesh(bola(.054, 16), tinta(6)); ir.scale.set(.95, 1.2, .42); ir.position.set(-s * .012, -.006, -.0215); o.add(ir); // íris, pupila, dois brilhos e pálpebra
+      const p = new T.Mesh(bola(.036, 14), olhoP); p.scale.set(.95, 1.25, .5); p.position.set(-s * .013, -.002, -.0305); o.add(p);
+      for (const [x, y, r] of [[.018, .03, .0165], [-.018, -.03, .009]]) { const l = new T.Mesh(bola(r, 8), brilho); l.position.set(x - s * .012, y, -.047); o.add(l); }
+      const pa = new T.Mesh(new T.TorusGeometry(.077, .0135, 6, 16, 2.5), matPalp); pa.scale.set(.92, 1.2, .8); pa.position.set(0, .004, -.018); pa.rotation.z = .32 + (s > 0 ? -.12 : .12); o.add(pa); cb.add(o); return o;
     });
     this.sobr = [-1, 1].map(s => { const b = peca(caixa(.13, .032, .03, .012), tinta(5), s * .125, .2, -.315); cb.add(b); return b; });
     // braços, mãos, pernas e tênis
     this.bD = new Membro(this.eixo, gBraco, gJunta, tinta(1), .2); this.bE = new Membro(this.eixo, gBraco, gJunta, tinta(1), .2);
-    this.maoD = peca(bola(.07, 14), tinta(3), 0, 0, 0, matJunta); this.maoE = peca(bola(.07, 14), tinta(3), 0, 0, 0, matJunta); this.eixo.add(this.maoD, this.maoE);
+    this.maoD = peca(bola(.07, 14), tinta(3), 0, 0, 0, matJunta); this.maoE = peca(bola(.07, 14), tinta(3), 0, 0, 0, matJunta); [this.maoD, this.maoE].forEach((m, i) => { const s = i ? 1 : -1; for (let k = 0; k < 3; k++) { const d = peca(bola(.0275, 9), tinta(3), s * .056, .026 - k * .034, -.034 + k * .006, matJunta); d.scale.set(1.05, .8, 1.5); m.add(d); } const d = peca(bola(.026, 9), tinta(3), -s * .045, .045, -.02, matJunta); d.scale.set(.8, 1, 1.5); m.add(d); }); // dedos fechados e polegar this.eixo.add(this.maoD, this.maoE);
     this.pn = [0, 1].map(() => new Membro(this.eixo, gPerna, gJoelho, tinta(4), .185));
+    for (const [m, r, c, y, a] of [[this.bD, .069, 2, .4, .13], [this.bE, .069, 2, .4, .13], [this.pn[0], .086, 7, .33, .1], [this.pn[1], .086, 7, .33, .1]]) m.b.add(peca(tubo(r, a, r * 1.02, 14), tinta(c), 0, y, 0, matJunta)); for (const m of [this.bD, this.bE]) for (const y of [.12, .3]) m.a.add(peca(tubo(.083 - y * .012, .09, .083 - y * .012, 14), tinta(7), 0, y, 0, false)); // punho, barra da calça e listras na manga
     const gt = new Pecas().add(bola(.105, 16), '#ffffff', 0, -.012, -.05, 0, 0, 0, 1, .36, 1.42), gg = gt.geo();
-    this.pes = [0, 1].map(() => { const g = new T.Group(), m = new T.Mesh(gg, matVert); m.add(new T.Mesh(gg, matJunta)); g.add(m); const f = peca(bola(.1, 16), tinta(1), 0, .034, -.04, matJunta); f.scale.set(.93, .72, 1.34); g.add(f); this.eixo.add(g); return g; });
+    this.pes = [0, 1].map(() => { const g = new T.Group(), m = new T.Mesh(gg, matVert); m.add(new T.Mesh(gg, matJunta)); g.add(m); const f = peca(bola(.1, 16), tinta(1), 0, .034, -.04, matJunta); f.scale.set(.93, .72, 1.34); g.add(f); const bi = peca(bola(.07, 12), matTenis, 0, .008, -.135, false); bi.scale.set(1.02, .62, .75); g.add(bi); for (let k = 0; k < 3; k++) { const l = new T.Mesh(caixa(.078 - k * .008, .013, .016, .005), brilho); l.position.set(0, .1 - k * .0135 - k * k * .003, -.052 - k * .031); l.rotation.x = -.35 - k * .15; g.add(l); } for (const s of [-1, 1]) { const l = new T.Mesh(caixa(.012, .02, .1, .005), tinta(7)); l.position.set(s * .089, .04, -.03); l.rotation.x = .3; g.add(l); } this.eixo.add(g); return g; });
     this.arma = null; this.nArma = -1; this.armas = []; this.fase = Math.random() * 6; this.estado = -1; this.troca = 0; this.dir = this.passo = 1; this.pRec = this.pBaixa = this.uD = 0; this.amassa = 0; this.noAr = false; this.pisca = Math.random() * 3; this.hx = 0;
-    this.cabelo = new T.Group(); cb.add(this.cabelo); this.paleta = Array.from({ length: 6 }, () => new T.Color());
+    this.cabelo = new T.Group(); cb.add(this.cabelo); this.paleta = Array.from({ length: 8 }, () => new T.Color());
     const mb = [this.bD, this.bE, ...this.pn].flatMap(m => [m.a, m.b, m.j, m.o]), cab = [...this.pontas, ...this.olhos, ...this.sobr, this.cabelo];
     this.nos = [this.eixo, cp, cb, ...cab, this.maoD, this.maoE, ...mb, ...this.pes]; this.pais = [-1, 0, 1, ...cab.map(() => 2), ...this.nos.slice(3 + cab.length).map(() => 0)];
     this.mexe = [this.eixo, cp, cb, this.maoD, this.maoE, ...this.pes, null].map(o => ({ o, p: V(), q: new T.Quaternion(), s: V(1, 1, 1) })); // de onde sai a passagem de uma pose para outra
     if (molde) return; this.setCor(cor); this.setVisual(visual);
   }
-  setCor(cor) { this.cor = cor; const p = this.paleta; p[1].set(cor); p[2].copy(escurece(cor, .6)); p[4].set(['#5566ff', '#3b3650'].includes(cor) ? '#8f8a80' : '#3b4266'); }
+  setCor(cor) { this.cor = cor; const p = this.paleta; p[1].set(cor); p[2].copy(escurece(cor, .6)); p[7].set(cor).lerp(new T.Color('#ffffff'), .62); p[4].set(['#5566ff', '#3b3650'].includes(cor) ? '#8f8a80' : '#3b4266'); }
   setVisual(v) { // cabelo + 6 * pele
-    this.visual = v; const h = v % 6, p = this.paleta; p[3].set(PELES[Math.floor(v / 6) % 5]); p[5].set(h === 1 ? '#5a3550' : CAB[h]).multiplyScalar(.75);
+    this.visual = v; const h = v % 6, p = this.paleta; p[3].set(PELES[Math.floor(v / 6) % 5]); p[6].set(['#3f8fd0', '#4fa35a', '#8a5a2c', '#5a3a22', '#7a4a1e'][Math.floor(v / 6) % 5]); p[5].set(h === 1 ? '#5a3550' : CAB[h]).multiplyScalar(.75);
     geoCorpo[h] ||= [false, true].map(l => { leve = l; const m = new Boneco('#fff', 0, true); m.cabelo.add(fazCabelo(h, '@1')); const g = juntaPecas(m.nos); g.boundingSphere = new T.Sphere(V(0, .8, 0), 1.3); leve = false; return g; }); // de perto e de longe
     if (this.u) this.detalhe(this.longe); else { this.u = new Unido(this.nos, this.pais, geoCorpo[h][0], this.paleta); this.raiz.add(this.u.malha, this.u.borda); this.u.poe(); }
   }
@@ -346,7 +422,7 @@ export class Boneco {
     const oD = V(.165, .3, 0), oE = V(-.165, .3, 0), pe = [V(), V()], g = this.arma;
     if (s.danca) {
       const b = t * 7.2, k = Math.floor(t * 1.8) % 4, h = Math.abs(Math.sin(b)), u = this.uD += (k % 2 - this.uD) * liso(18); y = -.06 + h * .1; sy = .94 + h * .12; e.rotation.y = k === 3 ? t * 9 : Math.sin(b / 2) * .4; c.rotation.set(0, Math.sin(b / 2) * .3, Math.sin(b / 2) * .16); this.cabeca.rotation.set(Math.sin(b) * .12, 0, -Math.sin(b / 2) * .28);
-      this.maoD.position.set(.36, .78 + (u * .58 - .08) + Math.sin(b) * .12, -.12 - (1 - u) * .18); this.maoE.position.set(-.36, .78 + (.5 - u * .58) - Math.sin(b) * .12, -.12 - u * .18); if (g) g.visible = false;
+      this.maoD.position.set(.36, .78 + (u * .58 - .08) + Math.sin(b) * .12, -.12 - (1 - u) * .18); this.maoE.position.set(-.36, .78 + (.5 - u * .58) - Math.sin(b) * .12, -.12 - u * .18); if (g) g.visible = false; this.maoD.rotation.set(-1, 0, 0); this.maoE.rotation.set(-1, 0, 0);
       this.pes.forEach((p, i) => { const l = i ? 1 : -1; p.position.set(l * .17, .045 + Math.max(0, Math.sin(b / 2) * l) * .2, -.02); p.rotation.set(0, -l * .4, 0); });
     } else {
       this.pes.forEach((p, i) => {
@@ -357,7 +433,7 @@ export class Boneco {
       if (g) { // arma na altura do ombro; as duas mãos seguem as peças dela
         g.visible = true; const ch = Math.cos(m), sh = Math.sin(m), A = ARMAS[this.nArma], pist = A.braco > .3, golpe = A.faca ? Math.sin(Math.PI * Math.min(1, (1 - s.tiro) * 1.5)) * (s.tiro > 0 ? 1 : 0) : 0, L = A.braco - (A.faca ? -golpe * .16 : Math.max(0, s.tiro * 2 - 1) * .09), py = (desl ? .58 : s.corre ? .6 : aga ? .7 : .715) + y + resp * .008, baixa = s.corre && !desl && s.tiro < .1 && s.rec < 0, pb = this.pBaixa += ((baixa ? 1 : 0) - this.pBaixa) * liso(16), x = A.faca ? .24 - golpe * .34 : pist ? .09 : .13;
         g.position.set(x, py + sh * L, -.06 - ch * L); g.rotation.set(m + (A.faca ? .5 - golpe * .5 : Math.max(0, s.tiro * 2 - 1) * .2) + this.pRec * .25, A.faca ? golpe * 1.1 - .3 : pist ? .02 : .05, s.rec >= 0 ? .35 * Math.sin(Math.min(1, s.rec) * Math.PI) : 0); g.scale.setScalar(1.12); animaArma(g, s.tiro, s.rec, mE); if (desl) g.position.z += .16; g.position.z += .02 * pb; g.position.x += sen * .04 * pb; g.rotation.x -= .35 * pb; g.rotation.y += .75 * pb; suaviza(7); g.updateMatrix();
-        this.maoD.position.set(.012, -.08, A.maoD).applyMatrix4(g.matrix); if (A.faca) this.maoE.position.set(-.27, .5 + y + Math.abs(cos) * .06 * a, -.14 + sen * .2 * a); else this.maoE.position.copy(mE).applyMatrix4(g.matrix);
+        this.maoD.position.set(.012, -.08, A.maoD).applyMatrix4(g.matrix); this.maoD.quaternion.copy(g.quaternion); this.maoE.quaternion.copy(g.quaternion); if (A.faca) this.maoE.position.set(-.27, .5 + y + Math.abs(cos) * .06 * a, -.14 + sen * .2 * a); else this.maoE.position.copy(mE).applyMatrix4(g.matrix);
       }
     }
     const sx = 1 / Math.sqrt(sy); c.scale.set(sx, sy, sx); c.position.set(0, .4 + y, desl ? .12 : 0); for (let i = 0; i < 7; i++) if (i < 3 || i > 4 || this.livres || !g) suaviza(i); c.updateMatrix(); oD.applyMatrix4(c.matrix); oE.applyMatrix4(c.matrix); this.bD.liga(oD, this.maoD.position, dobraD); this.bE.liga(oE, this.maoE.position, dobraE);
