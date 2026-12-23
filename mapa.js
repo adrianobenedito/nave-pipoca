@@ -1,6 +1,7 @@
 // A nave: salas, corredores, objetos, colisão e raios.
 import * as T from './vendor/three.module.min.js';
 import { DESERTO } from './deserto.js';
+import { PORTO } from './porto.js';
 import { Pecas, caixaLeve as caixa, bola, tubo, rosca, matVert, matBrilho, matContorno, toon } from './arte.js';
 
 export const C = 2;
@@ -37,7 +38,7 @@ const DUTOS_NAVE = [[9, 35, 19.2, 1], [0, 40.6, 17.5, 1], [3, 88.6, 33.4, 2], [1
 const KITS_NAVE = [[9, 30.6, 26.6], [2, 63.5, 28.4], [6, 45, 53], [3, 84.5, 30], [13, 10.5, 30], [1, 69, 8]].map(([k, x, z]) => leva(k, x, z));
 
 // ---------- mapas: usa(k) troca tudo que o resto do jogo lê daqui ----------
-export const MAPAS = [{ nome: 'Nave', W: 47, H: 30, parede: 3.4, ceu: '#241748', salas: SALAS_NAVE, corredores: CORREDORES, corredor: 'Corredor', placas: PLACAS, dutos: DUTOS_NAVE, kits: KITS_NAVE, bases: [[5, 12, 4, 6], [32, 11, 4, 7]], sitios: [{ n: 'Cabine', no: 'na Cabine', x: 46, z: 8, r: 4.3 }, { n: 'Cristal', no: 'no Cristal', x: 47, z: 52, r: 4.6 }] }, DESERTO].map(m => {
+export const MAPAS = [{ nome: 'Nave', W: 47, H: 30, parede: 3.4, ceu: '#241748', salas: SALAS_NAVE, corredores: CORREDORES, corredor: 'Corredor', placas: PLACAS, dutos: DUTOS_NAVE, kits: KITS_NAVE, bases: [[5, 12, 4, 6], [32, 11, 4, 7]], sitios: [{ n: 'Cabine', no: 'na Cabine', x: 46, z: 8, r: 4.3 }, { n: 'Cristal', no: 'no Cristal', x: 47, z: 52, r: 4.6 }] }, DESERTO, PORTO].map(m => {
   const chao = new Int8Array(m.W * m.H).fill(-1), n = m.W * C * m.H * C; // -1 parede, 0.. sala, 99 corredor
   for (const [x, y, w, h] of m.corredores) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) chao[j * m.W + i] = 99;
   m.salas.forEach((s, k) => {
@@ -67,7 +68,7 @@ export function constroi(cena) {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const s = pos(x, y); if (s < 0) continue;
     const cs = s === 99 ? ['#9aa3b8', '#8f98ae'] : SALAS[s].chao;
-    quad(x * C, y * C, x * C + C, y * C + C, -.02, atual.monta ? '#c4925f' : '#4b4668');
+    quad(x * C, y * C, x * C + C, y * C + C, -.02, atual.rejunte || (atual.monta ? '#c4925f' : '#4b4668'));
     const g = .035; quad(x * C + g, y * C + g, x * C + C - g, y * C + C - g, 0, cs[(x + y) & 1]);
   }
   const pg = new T.BufferGeometry(); pg.setAttribute('position', new T.Float32BufferAttribute(pv, 3)); pg.setAttribute('color', new T.Float32BufferAttribute(pc, 3)); pg.computeVertexNormals();
