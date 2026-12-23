@@ -13,7 +13,7 @@ const NOMES = ['Parafuso', 'Dona Fusível', 'Capitão Miojo', 'Tia Marte', 'Rob�
 const guarda = (k, v) => { try { if (v === undefined) return localStorage.getItem('nave.' + k); localStorage.setItem('nave.' + k, v); } catch (e) { return null; } };
 const cfg = {
   nome: guarda('nome') || 'Tripulante ' + Math.floor(rnd(10, 99)), modo: guarda('modo') === '1' ? 1 : 0, cor: lim(+(guarda('cor') ?? 5) || 0, 0, CORES.length - 1),
-  visual: lim(+(guarda('visual') ?? 6) || 0, 0, 30 * CORPOS.length - 1) | 0, sens: +(guarda('sens') || 1) || 1, direto: guarda('direto') !== '0', nbots: lim(+(guarda('nbots') ?? 4) || 0, 0, 7) | 0, cheia: guarda('cheia') !== '0', suave: guarda('suave') === '1', quali: lim(+(guarda('quali') || 0) || 0, 0, 3) | 0, armas: [1, 0, 5], faca: lim(+(guarda('faca') || 0) || 0, 0, FACAS.length - 1) | 0, mapa: lim(+(guarda('mapa') || 0) || 0, 0, M.MAPAS.length - 1) | 0, nivel: lim(+(guarda('nivel') || 0) || 0, 0, 3) | 0
+  visual: lim(+(guarda('visual') ?? 6) || 0, 0, 30 * CORPOS.length - 1) | 0, sens: +(guarda('sens') || 1) || 1, sensm: lim(+(guarda('sensm') || 1) || 1, .3, 2), direto: guarda('direto') !== '0', nbots: lim(+(guarda('nbots') ?? 4) || 0, 0, 7) | 0, cheia: guarda('cheia') !== '0', suave: guarda('suave') === '1', quali: lim(+(guarda('quali') || 0) || 0, 0, 3) | 0, armas: [1, 0, 5], faca: lim(+(guarda('faca') || 0) || 0, 0, FACAS.length - 1) | 0, mapa: lim(+(guarda('mapa') || 0) || 0, 0, M.MAPAS.length - 1) | 0, nivel: lim(+(guarda('nivel') || 0) || 0, 0, 3) | 0
 };
 // robôs: fração do dano, reação (s), erro de mira, giro (rad/s), pausa entre rajadas, passo, alcance da visão (m)
 const NIVEIS = [
@@ -151,15 +151,15 @@ function mira(quem, o, d, max) {
   return { t, alvo, cab, vital };
 }
 function boca(e) {
-  if (e === visto() && !terceira) { return new T.Vector3(.24, -.17, -.75).applyQuaternion(cam.quaternion).add(cam.position); }
+  if (e === visto() && !terceira) { const A = ARMAS[e.w], k = mao.mira, q = Math.tan(cam.fov * PI / 360) / Math.tan(cam2.fov * PI / 360); return new T.Vector3(.24 * (1 - k), -.17 * (1 - k) + (.04 - (A.alvo || 0) - BAIXO) * q * k, -.75 + (.65 + A.vz + A.boca) * k).applyQuaternion(cam.quaternion).add(cam.position); }
   const d = dirDe(e.yaw, e.pit); return new T.Vector3(e.x + Math.cos(e.yaw) * .12 + d.x * .8, e.y + .74 + d.y * .8, e.z - Math.sin(e.yaw) * .12 + d.z * .8);
 }
 function clarao(e, w, fins) {
-  const a = ARMAS[w], b = boca(e); e.tiro = 1; somEm(a.faca ? FACAS[e.faca].som : a.som, e.x, e.z, .9);
+  const a = ARMAS[w], b = boca(e), limpo = e === visto() && !terceira ? 1 - mao.mira : 1; e.tiro = 1; somEm(a.faca ? FACAS[e.faca].som : a.som, e.x, e.z, .9);
   if (a.faca) { e.golpes++; e.exibe = 0; if (e !== visto()) fala(FACAS[e.faca].fala, b.x, b.y + .35, b.z, FACAS[e.faca].cor, .4, .4); return; } e.atirou = relogio;
-  nuvem(b.x, b.y, b.z, 3, ['#fff', a.cor], 1.2, .06, .12, 0);
+  nuvem(b.x, b.y, b.z, limpo > .5 ? 3 : 1, ['#fff', a.cor], .3 + .9 * limpo, .03 + .03 * limpo, .12, 0); // mirando, fumaça e cápsula não passam na frente do alvo
   for (const f of fins) { traco(b, f, a.cor, w === 4 ? .05 : w === 1 ? .03 : .022); nuvem(f.x, f.y, f.z, w === 2 ? 2 : 4, ['#fff', a.cor], 2, .06, .25); }
-  if (a.capsula) particula(b.x - (b.x - e.x) * .5, b.y, b.z - (b.z - e.z) * .5, Math.cos(e.yaw) * rnd(1.5, 2.5), rnd(2, 3), -Math.sin(e.yaw) * rnd(1.5, 2.5), .03, .8, '#e8b53a');
+  if (a.capsula) particula(b.x - (b.x - e.x) * .5, b.y, b.z - (b.z - e.z) * .5, Math.cos(e.yaw) * rnd(1.5, 2.5), rnd(2, 3) * (.2 + .8 * limpo), -Math.sin(e.yaw) * rnd(1.5, 2.5), .03, .8, '#e8b53a');
   if (e !== visto() && Math.random() < (a.auto ? .12 : .8)) fala(a.fala, b.x, b.y + .35, b.z, a.cor, .42, .45);
 }
 const granadas = [], gGranada = new Pecas().add(bola(.09, 12), '#c9d86a', 0, 0, -.05).add(tubo(.09, .13), '#6f7d45').geo();
@@ -904,7 +904,7 @@ const vm = new T.Group(); cena2.add(vm); let vmArma = null, vmN = -1, vmK = -1, 
 const braco = () => { const v = eu ? visto().visual : cfg.visual, corpo = CORPOS[corpoDe(v)], cr = corMao(), c2 = new T.Color(cr).multiplyScalar(.6), c3 = new T.Color(cr).lerp(new T.Color('#ffffff'), .62), pele = corpo.mao || PELES[peleDe(v)], p = new Pecas().add(bola(.056, 16), pele, 0, 0, 0, 0, 0, 0, 1, .95, 1.15); if (!corpo.manga) p.add(tubo(.062, .055), c2, 0, -.025, .06, PI / 2 + .5).add(tubo(.062, .9, .11), cr, 0, -.24, .45, PI / 2 + .5);
   for (let i = 0; i < 4; i++) p.add(bola(.0195, 10), pele, -.043 + i * .0285, .012 - Math.abs(i - 1.5) * .006, -.052 + Math.abs(i - 1.5) * .007, .5, 0, 0, .8, 1.5, 1.15); const naManga = (g, c) => p.add(g, c, 0, -.24, .45, PI / 2 + .5); if (corpo.manga) corpo.manga(naManga, { cr, c2, c3 }); else if (corpo === CORPOS[1]) p.add(gomos(.06, .108, .9, 7, .014, 20), cr, 0, -.24, .45, PI / 2 + .5); else for (const y of [.16, .23]) p.add(tubo(.0665 + y * .05, .03, .0685 + y * .05, 20), c3, 0, -.012 - y * .479, .0 + y * .878 + .03, PI / 2 + .5); return p.malha(); }; // dedos e listras da manga
 // depois de morrer, 'olhado' é o jogador por cujos olhos se vê; no modo bomba só gente do próprio time
-let olhado = null, antesDele = null; const visto = () => olhado || eu, mirando = e => e === eu ? zoom : e.meu ? !!(e.bot && e.alvo && ARMAS[e.w].luneta && !e.rec) : !!e.zoom;
+let olhado = null, antesDele = null; const visto = () => olhado || eu, naLuneta = v => !!(ARMAS[v.w].luneta && !terceira && !v.rec && mao.zoom > .6), mirando = e => e === eu ? zoom : e.meu ? !!(e.bot && e.alvo && ARMAS[e.w].luneta && !e.rec) : !!e.zoom;
 const assistiveis = () => [...ents.values()].filter(e => e !== eu && !e.morto && (!modoB() || e.time === eu.time)).sort((a, b) => a.id < b.id ? -1 : 1);
 function escolheOlhado(passo = 0) {
   const antes = olhado; olhado = null;
@@ -928,7 +928,7 @@ const poeMao = (l, w) => { l.position.set(.006, w === 5 ? -.02 : -.085, ARMAS[w]
 function escolhe(i) { if (eu.morto || i === undefined || i === eu.w) return; zoom = false; eu.w = i; eu.rec = 0; eu.prox = relogio + .28; eu.danca = false; eu.exibe = 0; trocaVM(); Som.toca(somDeTroca(eu), .5); }
 
 // ---------- entrada ----------
-const tecla = {}; let botao = false, zoom = false, semTrava = false, terceira = false, olhoY = 0, marcaX = 0, dorT = 0, fade = 0, avisoAte = 0, gatilho = false;
+const tecla = {}; let botao = false, botaoD = false, zoom = false, semTrava = false, terceira = false, olhoY = 0, marcaX = 0, dorT = 0, fade = 0, avisoAte = 0, gatilho = false;
 const travado = () => document.pointerLockElement === $('tela');
 async function trava() {
   if (semTrava) return; const t = async () => { // mouse direto: sem a aceleração do sistema, a mira anda sempre o mesmo tanto. Onde não há suporte, vai o comum
@@ -943,17 +943,17 @@ async function telaCheia() {
   try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await navigator.keyboard?.lock?.(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'KeyE', 'KeyT', 'KeyM', 'KeyC', 'Tab', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'KeyB', 'KeyG', 'KeyQ', 'KeyF', 'ControlLeft', 'ControlRight', 'ShiftLeft', 'Space']); } catch (e) { /* o navegador não deixou: fica o aviso antes de fechar */ }
 }
 addEventListener('beforeunload', e => { if (jogando && !pausa && !TESTE) { e.preventDefault(); e.returnValue = ''; } });
-function abrePausa() { pausa = true; botao = false; for (const k in tecla) tecla[k] = false; pPausa(); $('pausa').hidden = false; }
+function abrePausa() { pausa = true; botao = botaoD = zoom = false; for (const k in tecla) tecla[k] = false; pPausa(); $('pausa').hidden = false; }
 function fechaPausa() { pausa = false; $('pausa').hidden = true; Som.liga(); trava(); telaCheia(); }
 // O Chrome às vezes manda um salto falso, sozinho no meio de movimentos pequenos. Puxada rápida de verdade vem crescendo e vale inteira.
 let mouseAnt = 0, mouseEm = 0;
 const saltoFalso = e => { const d = Math.hypot(e.movementX, e.movementY), falso = d > 400 && e.timeStamp - mouseEm < 60 && d > mouseAnt * 8 + 100; mouseAnt = falso ? d / 8 : d; mouseEm = e.timeStamp; return falso; };
-addEventListener('mousemove', e => { if (!jogando || pausa || !eu || olhado && !rato || !(travado() || semTrava) || saltoFalso(e)) return; if (rato) return andaRato(e); const s = .0022 * cfg.sens * (zoom ? ARMAS[eu.w].luneta ? .25 : .55 : 1); eu.yaw -= e.movementX * s; eu.pit = lim(eu.pit - e.movementY * s, -1.5, 1.5); balanco.x += e.movementX * .0002; balanco.y += e.movementY * .0002; });
-addEventListener('mousedown', e => { if (!jogando || pausa) return; if (!travado() && !semTrava) { trava(); return; } if (abaBots()) { if (rato && e.button === 0) return clicaRato(); if (e.button === 2) return pegaRato(e); } if (olhado) { if (e.button !== 1) escolheOlhado(e.button === 2 ? -1 : 1); return; } if (e.button === 0) botao = gatilho = true; if (e.button === 2 && !ARMAS[eu.w].faca) zoom = true; });
-addEventListener('mouseup', e => { if (e.button === 0) botao = false; if (e.button === 2) zoom = false; });
+addEventListener('mousemove', e => { if (!jogando || pausa || !eu || olhado && !rato || !(travado() || semTrava) || saltoFalso(e)) return; if (rato) return andaRato(e); const s = .0022 * cfg.sens * freio(); eu.yaw -= e.movementX * s; eu.pit = lim(eu.pit - e.movementY * s, -1.5, 1.5); balanco.x += e.movementX * .0002; balanco.y += e.movementY * .0002; });
+addEventListener('mousedown', e => { if (!jogando || pausa) return; if (!travado() && !semTrava) { trava(); return; } if (abaBots()) { if (rato && e.button === 0) return clicaRato(); if (e.button === 2) return pegaRato(e); } if (olhado) { if (e.button !== 1) escolheOlhado(e.button === 2 ? -1 : 1); return; } if (e.button === 0) botao = gatilho = true; if (e.button === 2) { botaoD = true; zoom = !ARMAS[eu.w].faca; } });
+addEventListener('mouseup', e => { if (e.button === 0) botao = false; if (e.button === 2) botaoD = zoom = false; });
 addEventListener('contextmenu', e => { if (jogando) e.preventDefault(); });
 addEventListener('wheel', e => { if (jogando && !pausa) escolhe(eu.kit[(eu.kit.indexOf(eu.w) + (e.deltaY > 0 ? 1 : eu.kit.length - 1)) % eu.kit.length]); }, { passive: true });
-addEventListener('blur', () => { for (const k in tecla) tecla[k] = false; botao = false; });
+addEventListener('blur', () => { for (const k in tecla) tecla[k] = false; botao = botaoD = zoom = false; });
 addEventListener('keydown', e => {
   if (!jogando) return; if (['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code) && !pausa || e.ctrlKey && !pausa) e.preventDefault(); if (e.repeat) return;
   if (e.code === 'Escape' && semTrava) { pausa ? fechaPausa() : abrePausa(); return; } if (votando() && /^(Digit|Numpad)[1-9]$/.test(e.code)) { const v = +e.code.slice(-1) - 1; if (M.MAPAS[v]) { meuVoto = v; Som.toca('kit'); tabela(); } return; } if (pausa) return; tecla[e.code] = true;
@@ -970,7 +970,7 @@ addEventListener('blur', () => { soltaRato(); if (!votando()) $('tabela').hidden
 let rato = null; const abaBots = () => !!tecla.Tab && !$('tabela').hidden && !votando();
 const botaoDoRato = () => rato && document.elementFromPoint(rato.x, rato.y)?.closest('#tabela button:not(:disabled)');
 function poeRato() { mostra('rato', !!rato && travado()); if (!rato) return; $('rato').style.transform = `translate(${rato.x}px,${rato.y}px)`; const q = botaoDoRato(); for (const b of $('tabela').querySelectorAll('button')) b.classList.toggle('sobre', b === q); }
-function pegaRato(e) { if (rato) return; const r = $('tabela').getBoundingClientRect(); rato = travado() ? { x: r.left + r.width * .7, y: r.top + r.height * .5 } : { x: e.clientX, y: e.clientY }; botao = gatilho = zoom = false; tabela(); }
+function pegaRato(e) { if (rato) return; const r = $('tabela').getBoundingClientRect(); rato = travado() ? { x: r.left + r.width * .7, y: r.top + r.height * .5 } : { x: e.clientX, y: e.clientY }; botao = botaoD = gatilho = zoom = false; tabela(); }
 function andaRato(e) { rato = travado() ? { x: lim(rato.x + e.movementX, 0, innerWidth - 1), y: lim(rato.y + e.movementY, 0, innerHeight - 1) } : { x: e.clientX, y: e.clientY }; poeRato(); }
 function clicaRato() { const b = botaoDoRato(); if (!b) return; Som.toca('kit'); b.faz(); tabela(); }
 function seguraRato() { // a tabela cresce e encolhe: o cursor acompanha o botão em que estava, para dar para clicar várias vezes
@@ -1056,7 +1056,7 @@ const { muda, poeTx, mostra } = Hud;
 let dica = '', miniEm = 0, tabEm = 0;
 function hud(dt) {
   const v = visto(), a = ARMAS[v.w], at = performance.now(); marcaX -= dt; dorT = Math.max(0, dorT - dt * 2.5); fade = Math.max(0, fade - dt * 3);
-  $('dor').style.opacity = Math.max(dorT * .8, v.hp < 30 && !v.morto ? .35 + Math.sin(relogio * 6) * .15 : 0); $('fade').style.opacity = fade; const lun = !!(mirando(v) && a.luneta && !terceira && !v.rec); $('luneta').hidden = !lun; $('mira').hidden = terceira || lun; Mira.abre((a.faca || a.proj ? 0 : emTela(abertura(v))) + coice * 5);
+  $('dor').style.opacity = Math.max(dorT * .8, v.hp < 30 && !v.morto ? .35 + Math.sin(relogio * 6) * .15 : 0); $('fade').style.opacity = fade; const lun = naLuneta(v); $('luneta').hidden = !lun; if (lun) { $('luneta').style.opacity = lim((mao.zoom - .6) / .3, 0, 1); $('luneta').style.scale = 1 + Math.min(.08, coice * .05); } $('mira').hidden = terceira || lun; Mira.abre((a.faca || a.proj ? 0 : emTela(abertura(v))) + coice * 5);
   $('clarao').style.opacity = v.morto ? 0 : cegueira(v) * (cfg.suave ? .96 : 1); let fu = 0; for (const f of fumacas.values()) fu = Math.max(fu, lim((R_FUM * grauF(f) + .55 - Math.hypot(cam.position.x - f.x, cam.position.y - f.y, cam.position.z - f.z)) / .5, 0, 1)); $('nafumaca').style.opacity = fu * .97;
   setasTick(dt);
   if (relogio > avisoAte && $('aviso').firstChild) Hud.aviso('');
@@ -1095,7 +1095,7 @@ function entra(em) { // em: uma partida da lista; sem ela, cria uma nova
   voto = melhor(partida.id, 'voto') || em?.voto || { m: cfg.mapa, ...base }; conf = melhor(partida.id, 'conf') || em?.conf || { n: cfg.nbots, nivel: cfg.nivel, p: null, ...base }; poeMapa(voto.m); pPausa();
   eu = new Ent(EU + '.0', true, cfg.nome, cfg.cor, cfg.visual); eu.faca = cfg.faca; recebe(); eu.time = -1; poeTime(eu, modoB() ? menorTime(true) : 0); for (const e of ents.values()) { e.corT = -1; poeTime(e, e.time); } nasce(eu, true); if (modoB()) { equipa(eu, true); trocaVM(); if (pl.f) espera(eu); } ajustaBots(); if (!modoB()) aviso('Valendo!', 'Primeiro a ' + META + ' pontos', 2); trava(); telaCheia(); document.activeElement?.blur();
 }
-function sai() { Mira.fecha(); soltaRato(); jogando = false; pausa = false; zoom = false; $('escolha').hidden = true; $('pausa').hidden = $('hud').hidden = true; $('grande').hidden = $('tabela').hidden = true; for (const e of [...ents.values()]) e.some(); limpaSetas(); granadas.splice(0).forEach(g => cena.remove(g.m)); eventos.length = 0; eu = null; voto = null; partida = null; pl = null; loja = false; soltas = []; pipsChao = []; limpaPips(); olhado = null; pintaLoja(); mostraBomba(); for (const p of pares.values()) p.a = false; listaEra = ''; if (document.fullscreenElement) document.exitFullscreen(); poeMapa(0); modelo.raiz.visible = true; figur.forEach(b => b.raiz.visible = true); $('menu').hidden = $('ajuda').hidden = false; if (travado()) document.exitPointerLock(); rede.publica(estado()); }
+function sai() { Mira.fecha(); soltaRato(); jogando = false; pausa = false; botaoD = zoom = false; $('escolha').hidden = true; $('pausa').hidden = $('hud').hidden = true; $('grande').hidden = $('tabela').hidden = true; for (const e of [...ents.values()]) e.some(); limpaSetas(); granadas.splice(0).forEach(g => cena.remove(g.m)); eventos.length = 0; eu = null; voto = null; partida = null; pl = null; loja = false; soltas = []; pipsChao = []; limpaPips(); olhado = null; pintaLoja(); mostraBomba(); for (const p of pares.values()) p.a = false; listaEra = ''; if (document.fullscreenElement) document.exitFullscreen(); poeMapa(0); modelo.raiz.visible = true; figur.forEach(b => b.raiz.visible = true); $('menu').hidden = $('ajuda').hidden = false; if (travado()) document.exitPointerLock(); rede.publica(estado()); }
 // ---------- escolha das 3 armas ----------
 let esc = [...cfg.armas]; const cartas = ARMAS.map((a, i) => {
   const b = document.createElement('button'), cv = document.createElement('canvas'), n = el('b', a.nome), s = el('span', ''), st = document.createElement('div'); cv.width = 320; cv.height = 150; s.className = 'vez'; st.className = 'notas';
@@ -1132,7 +1132,7 @@ const pSuave = () => { $('suave').textContent = 'Clarão da bang: ' + (cfg.suave
 const pDireto = () => { $('direto').textContent = 'Mouse: ' + (cfg.direto ? 'direto' : 'igual ao do Windows'); }; pDireto(); $('direto').onclick = () => { cfg.direto = !cfg.direto; guarda('direto', cfg.direto ? 1 : 0); pDireto(); };
 const pQuali = () => { $('quali').textContent = 'Gráficos: ' + QUALI[cfg.quali]; }; pQuali(); $('quali').onclick = () => { cfg.quali = (cfg.quali + 1) % 4; guarda('quali', cfg.quali); auto.i = 0; auto.trava = 0; pQuali(); poeQuali(); };
 Mira.monta({ texto: guarda('mira'), salva: t => guarda('mira', t), medida: c => { const a = ARMAS[eu ? eu.w : cfg.armas[0]]; return a.faca || a.proj ? 0 : emTela(a.esp * (a.auto ? .35 + .55 * c : 1), 73); } }); $('miramenu').onclick = $('mirapausa').onclick = Mira.abreTela;
-$('volta').onclick = fechaPausa; $('sair').onclick = sai; $('sens').value = cfg.sens; $('sens').oninput = () => { cfg.sens = +$('sens').value; guarda('sens', cfg.sens); };
+$('volta').onclick = fechaPausa; $('sair').onclick = sai; $('sens').value = cfg.sens; $('sens').oninput = () => { cfg.sens = +$('sens').value; guarda('sens', cfg.sens); }; $('sensm').value = cfg.sensm; $('sensm').oninput = () => { cfg.sensm = +$('sensm').value; guarda('sensm', cfg.sensm); };
 $('mudo').onclick = () => { $('mudo').textContent = Som.alternaMudo() ? 'Som desligado' : 'Som ligado'; };
 // ---------- menu de partidas ----------
 const DESC = ['Grande, com dutos', 'Grande, ao ar livre', 'Equilibrado, à beira-mar'], botao2 = (t, f, r) => { const b = el('button', t); b.type = 'button'; b.onclick = f; if (r) b.setAttribute('aria-label', r); return b; };
@@ -1209,6 +1209,7 @@ function simula(dt) {
   if (eu.morto) { subida = 0; eu.usa = false; if (relogio - eu.morto > VOLTA && !modoB()) nasce(eu); }
   else {
     const f = (tecla.KeyW || tecla.ArrowUp ? 1 : 0) - (tecla.KeyS || tecla.ArrowDown ? 1 : 0), l = (tecla.KeyD || tecla.ArrowRight ? 1 : 0) - (tecla.KeyA || tecla.ArrowLeft ? 1 : 0), s = Math.sin(eu.yaw), c = Math.cos(eu.yaw); if (f || l || tecla.Space) eu.danca = eu.danca && !!fim;
+    if (botaoD) zoom = !ARMAS[eu.w].faca && sobe < .35; // com o botão apertado, volta a mirar sozinho depois de trocar de arma ou jogar granada
     eu.usa = !!tecla.KeyE && podeUsar(eu); const z = parada() || eu.usa ? 0 : zoom ? .6 : 1; eu.agacha = !!(tecla.ControlLeft || tecla.ControlRight || tecla.KeyC || eu.usa) && eu.chao && !eu.desliza && !fim; if (eu.agacha) eu.danca = false; eu.corre = !eu.agacha && !!(tecla.ShiftLeft || tecla.ShiftRight) && f > 0 && !zoom && !botao && !fim; mover(eu, (-s * f + c * l) * z, (-c * f - s * l) * z, tecla.Space && !parada() && !eu.usa, dt);
     if ((botao && ARMAS[eu.w].auto) || gatilho) { const falta = eu.prox - relogio; if (atira(eu) || !botao && !(falta > 0 && falta < .15)) gatilho = false; } // clique um pouco adiantado espera a arma ficar pronta
   }
@@ -1242,29 +1243,34 @@ function desenhaEnts(dt) {
 }
 function recuaCam(px, py, pz, yaw, pit, dist) { const d = dirDe(yaw, pit).negate(), t = Math.min(dist, M.raio(px, py, pz, d.x, d.y, d.z, dist) - .25); cam.position.set(px + d.x * t, Math.max(.3, py + d.y * t), pz + d.z * t); cam.rotation.set(pit, yaw, 0); }
 // tudo que balança segue uma fase que só anda para a frente, e cada mudança de estado entra aos poucos: nada pula na tela
-const mao = { fase: 0, corre: 0, chao: 1, desl: 0, zoom: 0, rec: 0, vy: 0, queda: 0, baque: 0 }, deMorte = { p: new T.Vector3(), q: new T.Quaternion(), t: 0 };
+const suave = x => x * x * (3 - 2 * x), T_MIRA = .17; // segundos para a arma chegar no olho
+const freio = () => { const k = Math.min(1, Math.tan(cam.fov * PI / 360) / Math.tan(73 * PI / 360)); return k * (1 + (cfg.sensm - 1) * mao.mira); }; // o mouse acompanha a aproximação: a mesma mão anda o mesmo tanto na tela
+const mao = { fase: 0, corre: 0, chao: 1, desl: 0, zoom: 0, mira: 0, rec: 0, vy: 0, queda: 0, baque: 0 }, deMorte = { p: new T.Vector3(), q: new T.Quaternion(), t: 0 };
 function camera(dt) {
   const era3 = terceira;
   const v = visto(), zoom = mirando(v); terceira = !!(v.danca || (eu.morto && !olhado) || fim); trocaVM(); const li = k => 1 - Math.exp(-dt * k), vai = (k, a, q) => { mao[k] += (a - mao[k]) * li(q); };
-  vai('corre', v.corre && v.vel > 5 && !v.desliza ? 1 : 0, 9); vai('chao', v.chao ? 1 : 0, 14); vai('desl', v.desliza ? 1 : 0, 13); vai('zoom', zoom ? 1 : 0, 14); vai('vy', v.vy || 0, 18); vai('queda', 0, 9); vai('baque', mao.queda, 26); mao.fase += dt * (11 + 4 * mao.corre);
-  if (terceira && !era3) { deMorte.p.copy(cam.position); deMorte.q.copy(cam.quaternion); deMorte.t = 1; } else if (!terceira && era3) { deMorte.p.copy(cam.position); deMorte.q.copy(cam.quaternion); deMorte.t = v === eu && !fim && cam.position.distanceTo(v) < 5 ? 1 : 0; } const lun = zoom && ARMAS[v.w].luneta && !v.rec; let fov = terceira || !zoom ? (terceira ? 74 : v.desliza ? 84 : v.corre && v.vel > 5 ? 80 : 73) : lun ? 20 : 48;
+  vai('corre', v.corre && v.vel > 5 && !v.desliza ? 1 : 0, 9); vai('chao', v.chao ? 1 : 0, 14); vai('desl', v.desliza ? 1 : 0, 13); mao.zoom = lim(mao.zoom + (zoom && !v.rec && !terceira ? dt : -dt) / T_MIRA, 0, 1); const mk = mao.mira = suave(mao.zoom), solto = 1 - mk; vai('vy', v.vy || 0, 18); vai('queda', 0, 9); vai('baque', mao.queda, 26); mao.fase += dt * (11 + 4 * mao.corre);
+  if (terceira && !era3) { deMorte.p.copy(cam.position); deMorte.q.copy(cam.quaternion); deMorte.t = 1; } else if (!terceira && era3) { deMorte.p.copy(cam.position); deMorte.q.copy(cam.quaternion); deMorte.t = v === eu && !fim && cam.position.distanceTo(v) < 5 ? 1 : 0; } const lun = naLuneta(v); let fov = terceira ? 74 : v.desliza ? 84 : v.corre && v.vel > 5 ? 80 : 73;
   if (fim && ents.has(fim.e.id)) { const e = fim.e; recuaCam(e.x, e.y + 1.1, e.z, (relogio - fim.t) * .5 + e.yaw + PI, -.18, 3.4); fov = 62; }
   else if (eu.morto && modoB() && !olhado && relogio - eu.morto > VOLTA - .4) { // o time todo caiu
     if (pl && pl.s >= 1) recuaCam(pl.x, 1.2, pl.z, relogio * .25, -.35, 5); else recuaCam(eu.x, eu.y + 1.3, eu.z, eu.yaw, -.3, 3.5);
   }
   else if (eu.morto && !olhado) { const q = eu.agressor; if (q && q !== eu) { const a = Math.atan2(eu.x - q.x, eu.z - q.z), d = ((a - eu.yaw) % (2 * PI) + 3 * PI) % (2 * PI) - PI; eu.yaw += d * Math.min(1, dt * 4); } recuaCam(eu.x, eu.y + 1.3, eu.z, eu.yaw, -.3, 3.5); }
   else if (v.danca) recuaCam(v.x, v.y + 1.25, v.z, v.yaw + PI + Math.sin(relogio * .6) * .5, -.15, 3.1);
-  else { olhoY += (v.y - olhoY) * Math.min(1, dt * (Math.abs(v.y - olhoY) > .5 ? 40 : 18)); olhoA += (altOlho(v) - olhoA) * Math.min(1, dt * 14); const bob = Math.sin(mao.fase) * (.025 + .02 * mao.corre) * Math.min(1, v.vel / 5) * mao.chao * (1 - mao.desl); cam.position.set(v.x, olhoY + olhoA + bob, v.z); cam.rotation.set(v.pit, v.yaw, -v.lado * .012 + (OLHO - olhoA) * .16); }
+  else { olhoY += (v.y - olhoY) * Math.min(1, dt * (Math.abs(v.y - olhoY) > .5 ? 40 : 18)); olhoA += (altOlho(v) - olhoA) * Math.min(1, dt * 14); const bob = Math.sin(mao.fase) * (.025 + .02 * mao.corre) * Math.min(1, v.vel / 5) * mao.chao * (1 - mao.desl) * (1 - .6 * mk); cam.position.set(v.x, olhoY + olhoA + bob, v.z); cam.rotation.set(v.pit, v.yaw, -v.lado * .012 + (OLHO - olhoA) * .16); }
   if (deMorte.t > 0) { deMorte.t = Math.max(0, deMorte.t - dt / (terceira ? .35 : .16)); const k = deMorte.t * deMorte.t * (3 - 2 * deMorte.t); cam.position.lerp(deMorte.p, k); cam.quaternion.slerp(deMorte.q, k); } // entra e sai da visão de fora sem corte
-  cam.fov += (fov - cam.fov) * Math.min(1, dt * 12); cam.clearViewOffset(); cam.updateProjectionMatrix();
+  fovBase += (fov - fovBase) * Math.min(1, dt * 12); const fm = ARMAS[v.w].aprox || fovBase; fovMira = mk ? fovMira + (fm - fovMira) * li(16) : fm; cam.fov = fovBase + (fovMira - fovBase) * mk; cam.clearViewOffset(); cam.updateProjectionMatrix();
   // arma na mão: balanço, coice, recarga girando
   if (olhado) { if (v.tiro > v.tiroAnt + .1) coice += ARMAS[v.w].recuo * .7; v.tiroAnt = v.tiro; segueOlhado(v); }
-  coice = Math.max(0, coice - coice * dt * 11 - dt * .2); sobe = Math.max(0, sobe - dt * 4.5); balanco.x += (0 - balanco.x) * Math.min(1, dt * 9); balanco.y += (0 - balanco.y) * Math.min(1, dt * 9); vm.visible = !terceira && !lun;
-  const q = mao.fase * .5, a = Math.min(1, v.vel / 5) * (.3 + .7 * mao.chao), rr0 = fracRec(v); vai('rec', rr0 >= 0 ? Math.min(1, Math.sin(rr0 * PI) * 1.6) : 0, 22); const ab = mao.rec, z = 1 - .45 * mao.zoom;
+  coice = Math.max(0, coice - coice * dt * 11 - dt * .2); sobe = Math.max(0, sobe - dt * 4.5); balanco.x += (0 - balanco.x) * Math.min(1, dt * 9); balanco.y += (0 - balanco.y) * Math.min(1, dt * 9); vm.visible = !terceira && !(lun && mao.zoom >= .9);
+  const q = mao.fase * .5, a = Math.min(1, v.vel / 5) * (.3 + .7 * mao.chao), rr0 = fracRec(v); vai('rec', rr0 >= 0 ? Math.min(1, Math.sin(rr0 * PI) * 1.6) : 0, 22); const ab = mao.rec, A = ARMAS[vmN], firme = 1 - .85 * mk, bx = lim(balanco.x, -.06, .06) * firme;
   const sb = sobe * (vmN === 5 ? .45 : 1); // a faca já tem o seu saque
-  vm.position.set(.25 * z + Math.cos(q) * .018 * a - lim(balanco.x, -.06, .06), -.235 + Math.sin(q) ** 2 * .022 * a - sb * sb * .35 + ab * .05 + lim(balanco.y - mao.baque * .09, -.07, .05) + lim(-mao.vy * .006, -.05, .05), ARMAS[vmN].vz + coice * .1);
-  vm.rotation.set(coice * .16 + ab * .35 - sb * .7, .05 + lim(balanco.x, -.1, .1) * 2, -v.lado * .06 + ab * .45); peso += ((v.corre && v.vel > 5 && !v.desliza && !v.rec ? 1 : 0) - peso) * Math.min(1, dt * 11); const bal = Math.sin(q); vm.position.x += peso * (-.07 + bal * .035); vm.position.y += peso * (-.05 + bal * bal * .03); vm.rotation.x -= peso * .28; vm.rotation.y += peso * (.62 + bal * .1); vm.rotation.z += peso * .22 + .35 * mao.desl; const fp = vmN === 5 ? punho.passo(dt, v.faca, { saca: pegou += dt, tiro: v.tiro, golpe: v.golpes, exibe: exibindo(v) }) : null; animaArma(vmArma, v.tiro, rr0, mL, .6, fp, v.golpes); l2.position.copy(mL); l2.position.y -= .01; l2.visible = !fp; if (fp) empunha(vm, v.faca, fp);
+  // mirando, a linha de mira da arma (`alvo`) sobe até o meio da tela, onde a bala acerta
+  vm.position.set(.25 * solto + Math.cos(q) * .018 * a * firme - bx, -.235 * solto - ((A.alvo || 0) + BAIXO) * mk + Math.sin(q) ** 2 * .022 * a * firme - sb * sb * .35 + ab * .05 + (lim(balanco.y - mao.baque * .09, -.07, .05) + lim(-mao.vy * .006, -.05, .05)) * firme, A.vz - .1 * mk + coice * .1);
+  vm.rotation.set(coice * .16 * firme + ab * .35 - sb * .7, (.05 + lim(balanco.x, -.1, .1) * 2) * firme * solto, -v.lado * .06 * firme + ab * .45); peso += ((v.corre && v.vel > 5 && !v.desliza && !v.rec ? 1 : 0) - peso) * Math.min(1, dt * 11); const bal = Math.sin(q); vm.position.x += peso * (-.07 + bal * .035); vm.position.y += peso * (-.05 + bal * bal * .03); vm.rotation.x -= peso * .28; vm.rotation.y += peso * (.62 + bal * .1); vm.rotation.z += peso * .22 + .35 * mao.desl * solto; const fp = vmN === 5 ? punho.passo(dt, v.faca, { saca: pegou += dt, tiro: v.tiro, golpe: v.golpes, exibe: exibindo(v) }) : null; animaArma(vmArma, v.tiro, rr0, mL, .6 * (1 - .6 * mk), fp, v.golpes); l2.position.copy(mL); l2.position.y -= .01; l2.visible = !fp; if (fp) empunha(vm, v.faca, fp);
 }
+const BAIXO = .017; // a arma fica logo abaixo do ponto, para não tapar o alvo
+ let fovBase = 73, fovMira = 73;
 const empunha = (g, f, p) => { const b = FACAS[f].base, q = g.position, r = g.rotation; q.x += (b.x || 0) + p[0]; q.y += b.y + p[1]; q.z += (b.z || 0) + p[2]; r.x += b.rx + p[3]; r.y += b.ry + p[4]; r.z += b.rz + p[5]; };
 let ant = 0, olhoA = OLHO, passoEm = 0;
 function quadro(ms) {
