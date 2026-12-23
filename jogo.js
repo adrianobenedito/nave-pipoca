@@ -149,7 +149,7 @@ function mira(quem, o, d, max) {
 }
 function boca(e) {
   if (e === visto() && !terceira) { return new T.Vector3(.24, -.17, -.75).applyQuaternion(cam.quaternion).add(cam.position); }
-  const d = dirDe(e.yaw, e.pit); return new T.Vector3(e.x + Math.cos(e.yaw) * .26 + d.x * .8, e.y + .74 + d.y * .8, e.z - Math.sin(e.yaw) * .26 + d.z * .8);
+  const d = dirDe(e.yaw, e.pit); return new T.Vector3(e.x + Math.cos(e.yaw) * .12 + d.x * .8, e.y + .74 + d.y * .8, e.z - Math.sin(e.yaw) * .12 + d.z * .8);
 }
 function clarao(e, w, fins) {
   const a = ARMAS[w], b = boca(e); e.tiro = 1; somEm(a.faca ? FACAS[e.faca].som : a.som, e.x, e.z, .9);

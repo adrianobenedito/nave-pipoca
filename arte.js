@@ -306,6 +306,7 @@ function estrela(cor, r) { // clarão de gibi na boca do cano
   const g = new T.Group(); [[TINTA, 1.16, 1.3, 0], [cor, 1, 1, .004], ['#fffbe0', .55, .6, .008]].forEach(([c, a, b, z]) => { const m = new T.Mesh(f(r * a, r * .42 * b), new T.MeshBasicMaterial({ color: c, side: T.DoubleSide })); m.position.z = z; g.add(m); if (z) { const v = m.clone(); v.position.z = -z; g.add(v); } }); g.visible = false; return g; // colorido dos dois lados
 }
 const geoArma = [], molde = [], IDX = (i, simples, f) => (i === 5 ? ARMAS.length + f : i) * 2 + (simples ? 1 : 0);
+const encurta = (g, sim) => { if (sim) { const p = g.attributes.position, t = g.attributes.tipo; for (let k = 0; k < p.count; k++) if (t.getX(k) === 0 && p.getZ(k) > .12) p.setZ(k, .12 + (p.getZ(k) - .12) * .55); } return g; }; // na mão dos bonecos, coronha curta: o corpo é pequeno e a comprida sairia pelas costas
 export function fazArma(i, simples = false, f = 0) { leve = simples; try { return montaArma(i, IDX(i, simples, f), f); } finally { leve = false; } } // f: qual faca
 function montaArma(i, im, f) { // as formas de cada arma são feitas na primeira vez; depois só se repetem
   let nm = 0; const H = Math.PI / 2, P = () => new Pecas(), g = new T.Group(), p = {}, ms = molde[im] ||= [], poe = (k, pc, x = 0, y = 0, z = 0) => { const m = new T.Mesh(ms[nm] ||= pc.geo(undefined, false, false, true), matVert); nm++; m.add(new T.Mesh(m.geometry, matContorno)); m.position.set(x, y, z); m.userData.o = m.position.clone(); if (k) p[k] = m; g.add(m); return m; };
@@ -365,19 +366,19 @@ function montaArma(i, im, f) { // as formas de cada arma são feitas na primeira
   const b = ARMAS[i].boca;
   if (i === 5) g.add(p.clarao, p.risco);
   else { p.clarao = estrela(ARMAS[i].cor, ARMAS[i].luz); p.clarao.position.set(0, i ? .038 : .05, b); g.add(p.clarao); }
-  const nos = [g, ...Object.values(p)], pais = nos.map((o, k) => k ? Math.max(0, nos.indexOf(o.userData.pai)) : -1), u = new Unido(nos, pais, geoArma[im] ||= juntaPecas(nos, {}, true), null, true), geo = u.malha.geometry;
+  const nos = [g, ...Object.values(p)], pais = nos.map((o, k) => k ? Math.max(0, nos.indexOf(o.userData.pai)) : -1), u = new Unido(nos, pais, geoArma[im] ||= encurta(juntaPecas(nos, {}, true), leve && ARMAS[i].braco < .3), null, true), geo = u.malha.geometry;
   if (!geo.boundingSphere) { const x = new T.Box3(), v = new T.Vector3(), t = geo.attributes.tipo, fora = [p.clarao, p.risco, p.cart].map(o => nos.indexOf(o)), lugar = nos.map((o, k) => { const q = new T.Vector3(); for (; k > 0; k = pais[k]) q.add(nos[k].position); return q; }); for (let k = 0; k < t.count; k++) { const q = t.getX(k); if (!fora.includes(q)) x.expandByPoint(v.fromBufferAttribute(geo.attributes.position, k).add(lugar[q])); } geo.boundingBox = x; geo.boundingSphere = new T.Sphere(new T.Vector3(0, 0, b / 2), .9); }
   const r = new T.Group(); r.add(u.malha, u.borda); u.poe(); r.userData = { p, u, boca: new T.Vector3(0, .04, b), n: i, f }; return r;
 }
 // tiro: 1 no disparo e cai a 0. rec: 0..1 durante a recarga, -1 fora dela. Devolve onde a mão esquerda deve ir.
 const rampa = (x, a, b) => Math.max(0, Math.min(1, (x - a) / (b - a)));
-export function animaArma(g, tiro, rec, mao, brilho = 1, pose = null, golpe = 0) { // pose e golpe: só da faca, saídos de Punho
+export function animaArma(g, tiro, rec, mao, brilho = 1, pose = null, golpe = 0, curso = 1) { // pose e golpe: só da faca, saídos de Punho. curso: quanto o carregador se afasta; menor nos bonecos, que têm braço curto
   const { p, n } = g.userData; if (n === 5) { if (pose) mexeFaca(g, pose, tiro, golpe); if (mao) mao.set(...ARMAS[5].mao); return g.userData.u.poe(); }
   const vai = rec < 0 ? 0 : rampa(rec, .12, .3) - rampa(rec, .5, .68), puxa = rec < 0 ? 0 : rampa(rec, .76, .84) - rampa(rec, .88, .95);
   const giraF = n === 4 ? Math.max(puxa, Math.sin(Math.PI * rampa(1 - tiro, .3, .8))) : Math.max(tiro > .25 ? tiro : 0, puxa);
   if (p.ferrolho) { p.ferrolho.position.z = p.ferrolho.userData.o.z + giraF * (n ? .1 : .085); if (n === 4) p.ferrolho.rotation.z = Math.min(1, giraF * 2) * 1.1; }
   if (p.cao) p.cao.rotation.x = tiro > .8 ? -.5 : Math.sin(Math.PI * rampa(1 - tiro, .3, 1)) * .5;
-  if (p.carr) { p.carr.position.copy(p.carr.userData.o); p.carr.position.y -= vai * .42; p.carr.position.x -= vai * .05; p.carr.rotation.z = -vai * .5; p.carr.visible = vai < .98; }
+  if (p.carr) { p.carr.position.copy(p.carr.userData.o); p.carr.position.y -= vai * .42 * curso; p.carr.position.x -= vai * .05; p.carr.rotation.z = -vai * .5; p.carr.visible = vai < .98; }
   const bomba = rec >= 0 ? puxa : Math.sin(Math.PI * rampa(1 - tiro, .3, .95)); if (p.bomba) p.bomba.position.z = p.bomba.userData.o.z + bomba * .13;
   if (p.cart) { const c = rec < 0 ? 0 : rampa(rec, .1, .72) * 3 % 1; p.cart.visible = rec > .1 && rec < .72; p.cart.position.set(0, -.2 + c * .15, -.08); }
   if (p.tambor) { p.tambor.rotation.z = -Math.floor(tiro * 0 + (g.userData.giro || 0)) * 1.047 - (tiro > 0 ? (1 - tiro) * 1.047 : 0) + (rec >= 0 ? -rampa(rec, .15, .85) * Math.PI * 4 : 0); p.tambor.position.x = p.tambor.userData.o.x - vai * (n === 7 ? .07 : .12); }
@@ -462,7 +463,7 @@ const osso = (a, b) => suavizar(new T.CylinderGeometry(b, a, 1, 14, 1, true).toN
 const gomoG = (a, b) => suavizar(gomos(a, b, 1, 3).toNonIndexed()), gBracoG = [gomoG(.066, .06), gomoG(.06, .054), bola(.074, 14)], gPernaG = [osso(.086, .08), osso(.08, .076), bola(.088, 14)], gCotG = bola(.0615, 14), gJoelhoG = bola(.0805, 14);
 const gBraco = [osso(.088, .072), osso(.072, .062), bola(.09, 14)], gJunta = bola(.0725, 14), gPerna = [osso(.108, .088), osso(.088, .078), bola(.11, 14)], gJoelho = bola(.0885, 14);
 const olhoB = new T.MeshBasicMaterial({ color: '#fff' }), olhoP = new T.MeshBasicMaterial({ color: TINTA }), brilho = new T.MeshBasicMaterial({ color: '#fff' });
-const eixoY = V(0, 1, 0), t1 = V(), t2 = V(), t3 = V(), mE = V();
+const eixoY = V(0, 1, 0), t1 = V(), t2 = V(), t3 = V(), mE = V(), perto = V(-.05, -.045, -.05); // perto: junto do gatilho, o ponto da arma mais fácil para a mão esquerda
 class Membro { // dois ossos com cotovelo/joelho resolvido por IK. comprido: tamanho real do osso, que é desenhado com 1 e esticado
   constructor(pai, geo, junta, mat, L) { this.L = L; [this.a, this.b, this.j, this.o] = [geo[0], geo[1], junta, geo[2]].map(g => peca(g, mat, 0, 0, 0, matJunta)); this.a.comprido = this.b.comprido = L; pai.add(this.a, this.b, this.j, this.o); }
   osso(m, a, b) { t3.subVectors(b, a); const l = t3.length() || .001; m.position.copy(a).addScaledVector(t3, .5); m.scale.set(1, l, 1); m.quaternion.setFromUnitVectors(eixoY, t3.divideScalar(l)); }
@@ -501,7 +502,7 @@ export class Boneco {
     if (G) this.detalhes(); else for (const [m, r, c, y, a] of [[this.bD, .069, 2, .4, .13], [this.bE, .069, 2, .4, .13], [this.pn[0], .086, 7, .33, .1], [this.pn[1], .086, 7, .33, .1]]) m.b.add(peca(tubo(r, a, r * 1.02, 14), tinta(c), 0, y, 0, matJunta)); if (!G) for (const m of [this.bD, this.bE]) for (const y of [.12, .3]) m.a.add(peca(tubo(.083 - y * .012, .09, .083 - y * .012, 14), tinta(7), 0, y, 0, false)); // punho, barra da calça e listras na manga
     const gt = new Pecas().add(bola(.105, 16), '#ffffff', 0, -.012, -.05, 0, 0, 0, 1, .36, 1.42), gg = gt.geo();
     this.pes = [0, 1].map(() => { if (G) return this.sapato(); const g = new T.Group(), m = new T.Mesh(gg, matVert); m.add(new T.Mesh(gg, matJunta)); g.add(m); const f = peca(bola(.1, 16), tinta(1), 0, .034, -.04, matJunta); f.scale.set(.93, .72, 1.34); g.add(f); const bi = peca(bola(.07, 12), matTenis, 0, .008, -.135, false); bi.scale.set(1.02, .62, .75); g.add(bi); for (let k = 0; k < 3; k++) { const l = new T.Mesh(caixa(.078 - k * .008, .013, .016, .005), brilho); l.position.set(0, .1 - k * .0135 - k * k * .003, -.052 - k * .031); l.rotation.x = -.35 - k * .15; g.add(l); } for (const s of [-1, 1]) { const l = new T.Mesh(caixa(.012, .02, .1, .005), tinta(7)); l.position.set(s * .089, .04, -.03); l.rotation.x = .3; g.add(l); } this.eixo.add(g); return g; });
-    this.arma = null; this.nArma = -1; this.nFaca = 0; this.punho = new Punho(); this.pegou = 9; this.armas = []; this.fase = Math.random() * 6; this.estado = -1; this.troca = 0; this.dir = this.passo = 1; this.pRec = this.pBaixa = this.uD = 0; this.amassa = 0; this.noAr = false; this.pisca = Math.random() * 3; this.hx = 0;
+    this.arma = null; this.nArma = -1; this.nFaca = 0; this.punho = new Punho(); this.pegou = 9; this.armas = []; this.fase = Math.random() * 6; this.estado = -1; this.troca = 0; this.dir = this.passo = 1; this.pRec = this.pBaixa = this.uD = 0; this.vira = -.22; this.amassa = 0; this.noAr = false; this.pisca = Math.random() * 3; this.hx = 0;
     this.cabelo = new T.Group(); cb.add(this.cabelo); this.paleta = Array.from({ length: 8 }, () => new T.Color());
     const mb = [this.bD, this.bE, ...this.pn].flatMap(m => [m.a, m.b, m.j, m.o]), cab = [...this.pontas, ...this.olhos, ...this.sobr, this.cabelo];
     this.nos = [this.eixo, cp, cb, ...cab, this.maoD, this.maoE, ...mb, ...this.pes]; this.pais = [-1, 0, 1, ...cab.map(() => 2), ...this.nos.slice(3 + cab.length).map(() => 0)];
@@ -587,30 +588,37 @@ export class Boneco {
     const est = this.nArma * 32 + 32 | (s.danca ? 1 : 0) | (s.desliza ? 2 : 0) | (s.agacha ? 4 : 0) | (s.chao ? 8 : 0) | (s.corre ? 16 : 0); this.mexe[7].o = this.arma;
     if (est !== this.estado) { this.livres = s.danca || !!(this.estado & 1) || (est ^ this.estado) > 31; if (this.estado >= 0) { this.troca = 1; for (const n of this.mexe) if (n.o) { n.p.copy(n.o.position); n.q.copy(n.o.quaternion); n.s.copy(n.o.scale); } } this.estado = est; }
     this.troca = Math.max(0, this.troca - dt / .16); const mix = this.troca * this.troca * (3 - 2 * this.troca), suaviza = i => { const n = this.mexe[i]; if (mix > 0 && n.o) { n.o.position.lerp(n.p, mix); n.o.quaternion.slerp(n.q, mix); n.o.scale.lerp(n.s, mix); } };
-    const a = Math.min(1, s.vel / 5), f = this.fase, sen = Math.sin(f), cos = Math.cos(f), dir = this.dir, P = this.P, c = this.corpo, e = this.eixo, m = s.mira, resp = Math.sin(t * 2.6) * (1 - a);
+    const a = Math.min(1, s.vel / 5), f = this.fase, sen = Math.sin(f), cos = Math.cos(f), dir = this.dir, P = this.P, c = this.corpo, e = this.eixo, g = this.arma, m = s.mira, resp = Math.sin(t * 2.6) * (1 - a);
     let sy = 1 + resp * .018 + Math.abs(cos) * .05 * a - this.amassa * .2 + s.dor * .1, y = Math.abs(cos) * .06 * a - this.amassa * .12 - .015; if (!s.chao) { sy = 1.08; y = .03; }
-    e.rotation.set(0, 0, 0); c.rotation.set(-.2 * a * s.frente - s.tiro * -.08, -.22 + sen * .1 * a, -.14 * a * s.lado); this.cabeca.rotation.set(m * .5 + .14 * a * s.frente, .22 - sen * .08 * a, resp * .02);
+    const longa = g && !s.danca && ARMAS[this.nArma].braco < .3, vira = this.vira += ((longa ? -.62 : -.22) - this.vira) * liso(14); // arma comprida: o ombro esquerdo vai para a frente e a mão alcança o cano
+    e.rotation.set(0, 0, 0); c.rotation.set(-.2 * a * s.frente - s.tiro * -.08, vira + sen * .1 * a, -.14 * a * s.lado); this.cabeca.rotation.set(m * .5 + .14 * a * s.frente, -vira - sen * .08 * a, resp * .02);
     if (s.corre) { c.rotation.x = -.36; this.cabeca.rotation.x = m * .5 + .28; }
-    const desl = s.desliza && !s.danca; if (desl) { sy = 1; y = -.2 - P.baixa; c.rotation.set(.62, -.2, 0); this.cabeca.rotation.set(m * .5 - .5, .2, 0); e.rotation.z = Math.sin(t * 24) * .02; }
+    const desl = s.desliza && !s.danca; if (desl) { sy = 1; y = -.2 - P.baixa; c.rotation.set(.62, vira, 0); this.cabeca.rotation.set(m * .5 - .5, -vira, 0); e.rotation.z = Math.sin(t * 24) * .02; }
     const aga = s.agacha && !s.danca && !desl && s.chao; if (aga) { sy = .96 + resp * .012; y = -.19 - P.baixa + Math.abs(cos) * .025 * a; c.rotation.x = -.3; this.cabeca.rotation.x = m * .5 + .26; }
-    const oD = V(P.ox, P.oy, 0), oE = V(-P.ox, P.oy, 0), pe = [V(), V()], g = this.arma;
+    const oD = V(P.ox, P.oy, 0), oE = V(-P.ox, P.oy, 0), pe = [V(), V()];
+    const assenta = () => { const sx = 1 / Math.sqrt(sy); c.scale.set(sx, sy, sx); c.position.set(0, P.alt + y, desl ? .12 : 0); for (let i = 0; i < 3; i++) suaviza(i); c.updateMatrix(); oD.applyMatrix4(c.matrix); oE.applyMatrix4(c.matrix); }; // tronco e ombros no lugar, antes dos braços
     if (s.danca) {
       const b = t * 7.2, k = Math.floor(t * 1.8) % 4, h = Math.abs(Math.sin(b)), u = this.uD += (k % 2 - this.uD) * liso(18); y = -.06 + h * .1; sy = .94 + h * .12; e.rotation.y = k === 3 ? t * 9 : Math.sin(b / 2) * .4; c.rotation.set(0, Math.sin(b / 2) * .3, Math.sin(b / 2) * .16); this.cabeca.rotation.set(Math.sin(b) * .12, 0, -Math.sin(b / 2) * .28);
       this.maoD.position.set(.36, .78 + P.sobe + (u * .58 - .08) + Math.sin(b) * .12, -.12 - (1 - u) * .18); this.maoE.position.set(-.36, .78 + P.sobe + (.5 - u * .58) - Math.sin(b) * .12, -.12 - u * .18); if (g) g.visible = false; this.maoD.rotation.set(-1, 0, 0); this.maoE.rotation.set(-1, 0, 0);
-      this.pes.forEach((p, i) => { const l = i ? 1 : -1; p.position.set(l * .17, .045 + Math.max(0, Math.sin(b / 2) * l) * .2, -.02); p.rotation.set(0, -l * .4, 0); });
+      this.pes.forEach((p, i) => { const l = i ? 1 : -1; p.position.set(l * .17, .045 + Math.max(0, Math.sin(b / 2) * l) * .2, -.02); p.rotation.set(0, -l * .4, 0); }); assenta();
     } else {
       this.pes.forEach((p, i) => {
         const l = i ? 1 : -1, r = f + (i ? Math.PI : 0); if (desl) { p.position.set(l * .13, i ? .07 : .06, i ? -.5 : -.22); p.rotation.set(i ? .75 : .1, l * -.15, 0); return; } if (!s.chao) { p.position.set(l * .11, .16 + (i ? .1 : 0), i ? -.16 : .14); p.rotation.set(i ? .3 : -.7, 0, 0); return; }
         const pr = this.passo * P.passo * (s.corre ? 1.3 : 1); p.position.set(l * .11 + Math.sin(r) * .2 * a * s.lado, .045 + Math.max(0, Math.cos(r)) * .2 * a, (i ? .05 : -.05) * (1 - a) - Math.sin(r) * .32 * a * pr * dir); p.rotation.set(-Math.max(-.3, Math.cos(r)) * .7 * a * dir, l * -.2 * (1 - a), 0);
         if (aga) { p.position.x = l * .15 + Math.sin(r) * .12 * a * s.lado; p.position.y = .045 + Math.max(0, Math.cos(r)) * .09 * a + (i ? 0 : .05 * (1 - a)); p.position.z = (i ? -.17 : .15) * (1 - a) - Math.sin(r) * .2 * a * dir; if (!i) p.rotation.x = -.5 * (1 - a) + p.rotation.x * a; }
-      });
+      }); assenta();
       if (g) { // arma na altura do ombro; as duas mãos seguem as peças dela
-        g.visible = true; const ch = Math.cos(m), sh = Math.sin(m), A = ARMAS[this.nArma], pist = A.braco > .3, fp = A.faca ? this.punho.passo(dt, this.nFaca, { saca: this.pegou += dt, tiro: s.tiro, golpe: s.golpe || 0, exibe: s.exibe ?? -1 }) : null, fb = fp && FACAS[this.nFaca].base, L = A.braco - (fp ? fp[2] : Math.max(0, s.tiro * 2 - 1) * .09), py = (desl ? .58 : s.corre ? .6 : aga ? .7 : .715) + P.sobe + y + resp * .008, baixa = s.corre && !desl && s.tiro < .1 && s.rec < 0, pb = this.pBaixa += ((baixa ? 1 : 0) - this.pBaixa) * liso(16), x = fp ? .24 + fp[0] + (fb.x || 0) : pist ? .09 : .13;
-        g.position.set(x, py + sh * L + (fp ? fp[1] : 0), -.06 - ch * L); g.rotation.set(m + (fp ? fb.rx + fp[3] : Math.max(0, s.tiro * 2 - 1) * .2) + this.pRec * .25, fp ? fb.ry + fp[4] : pist ? .02 : .05, fp ? fb.rz + fp[5] : s.rec >= 0 ? .35 * Math.sin(Math.min(1, s.rec) * Math.PI) : 0); g.scale.setScalar(1.12); animaArma(g, s.tiro, s.rec, mE, 1, fp, s.golpe || 0); if (desl) g.position.z += .16; g.position.z += .02 * pb; g.position.x += sen * .04 * pb; g.rotation.x -= .35 * pb; g.rotation.y += .75 * pb; suaviza(7); g.updateMatrix();
-        this.maoD.position.set(.012, -.08, A.maoD).applyMatrix4(g.matrix); this.maoD.quaternion.copy(g.quaternion); this.maoE.quaternion.copy(g.quaternion); if (A.faca) this.maoE.position.set(-.27, .5 + P.sobe + y + Math.abs(cos) * .06 * a, -.14 + sen * .2 * a); else this.maoE.position.copy(mE).applyMatrix4(g.matrix);
+        g.visible = true; const ch = Math.cos(m), sh = Math.sin(m), A = ARMAS[this.nArma], pist = A.braco > .3, fp = A.faca ? this.punho.passo(dt, this.nFaca, { saca: this.pegou += dt, tiro: s.tiro, golpe: s.golpe || 0, exibe: s.exibe ?? -1 }) : null, fb = fp && FACAS[this.nFaca].base, L = (longa ? .17 : A.braco - .06) - (fp ? fp[2] : Math.max(0, s.tiro * 2 - 1) * .09), py = (desl ? .58 : s.corre ? .6 : aga ? .7 : .715) + P.sobe + y + resp * .008, baixa = s.corre && !desl && s.tiro < .1 && s.rec < 0, pb = this.pBaixa += ((baixa ? 1 : 0) - this.pBaixa) * liso(16), x = fp ? .24 + fp[0] + (fb.x || 0) : pist ? .05 : .085;
+        g.position.set(x, py + sh * L + (fp ? fp[1] : 0), -.06 - ch * L); g.rotation.set(m + (fp ? fb.rx + fp[3] : Math.max(0, s.tiro * 2 - 1) * .2) + this.pRec * .25, fp ? fb.ry + fp[4] : pist ? .02 : .05, fp ? fb.rz + fp[5] : s.rec >= 0 ? .35 * Math.sin(Math.min(1, s.rec) * Math.PI) : 0); g.scale.setScalar(1.06); animaArma(g, s.tiro, s.rec, mE, 1, fp, s.golpe || 0, .3); if (desl) g.position.z += .16; g.position.z += .02 * pb; g.position.x += sen * .04 * pb; g.rotation.x -= .35 * pb; g.rotation.y += .75 * pb; suaviza(7); g.updateMatrix();
+        // braço nenhum estica: se a mão direita não alcança, a arma vem para perto; se a esquerda não alcança, ela segura mais atrás
+        const pegaD = () => this.maoD.position.set(.012, -.08, A.maoD).applyMatrix4(g.matrix), aD = this.bD.L * 1.97, aE = this.bE.L * 1.97, sD = pegaD().distanceTo(oD); if (sD > aD) { t1.subVectors(oD, this.maoD.position).multiplyScalar(1 - aD / sD); g.position.add(t1); g.updateMatrix(); pegaD(); }
+        this.maoD.quaternion.copy(g.quaternion); this.maoE.quaternion.copy(g.quaternion); const E = this.maoE.position;
+        if (fp) E.set(-.27, .5 + P.sobe + y + Math.abs(cos) * .06 * a, -.14 + sen * .2 * a);
+        else { E.copy(mE).applyMatrix4(g.matrix); if (E.distanceTo(oE) > aE) { let k0 = 0, k1 = 1; for (let i = 0; i < 6; i++) { const k = (k0 + k1) / 2; E.copy(mE).lerp(perto, k).applyMatrix4(g.matrix); if (E.distanceTo(oE) > aE) k0 = k; else k1 = k; } E.copy(mE).lerp(perto, k1).applyMatrix4(g.matrix); } }
+        const sE = E.distanceTo(oE); if (sE > aE) E.lerp(oE, 1 - aE / sE);
       }
     }
-    const sx = 1 / Math.sqrt(sy); c.scale.set(sx, sy, sx); c.position.set(0, P.alt + y, desl ? .12 : 0); for (let i = 0; i < 7; i++) if (i < 3 || i > 4 || this.livres || !g) suaviza(i); c.updateMatrix(); oD.applyMatrix4(c.matrix); oE.applyMatrix4(c.matrix); this.bD.liga(oD, this.maoD.position, dobraD); this.bE.liga(oE, this.maoE.position, dobraE);
+    for (let i = 3; i < 7; i++) if (i > 4 || this.livres || !g) suaviza(i); this.bD.liga(oD, this.maoD.position, dobraD); this.bE.liga(oE, this.maoE.position, dobraE);
     this.pn.forEach((p, i) => { const h = V((i ? 1 : -1) * P.qx, .03, 0).applyMatrix4(c.matrix), k = pe[i].copy(this.pes[i].position); k.y += .07; k.z += .01; p.liga(h, k, desl ? eixoY : dobraJ); });
     // cabelo, nó da máscara e expressão
     this.pontas.forEach((g, i) => { g.rotation.x = -(a * .8 + .25) + Math.sin(t * (3 + a * 10) + i) * .16; });
