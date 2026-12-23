@@ -11,7 +11,7 @@ const NOMES = ['Parafuso', 'Dona Fusível', 'Capitão Miojo', 'Tia Marte', 'Rob�
 const guarda = (k, v) => { try { if (v === undefined) return localStorage.getItem('nave.' + k); localStorage.setItem('nave.' + k, v); } catch (e) { return null; } };
 const cfg = {
   nome: guarda('nome') || 'Tripulante ' + Math.floor(rnd(10, 99)), modo: guarda('modo') === '1' ? 1 : 0, cor: lim(+(guarda('cor') ?? 5) || 0, 0, CORES.length - 1),
-  visual: lim(+(guarda('visual') ?? 6) || 0, 0, 29) | 0, sens: +(guarda('sens') || 1) || 1, nbots: lim(+(guarda('nbots') ?? 4) || 0, 0, 7) | 0, cheia: guarda('cheia') !== '0', suave: guarda('suave') === '1', quali: lim(+(guarda('quali') || 0) || 0, 0, 3) | 0, armas: [1, 0, 5], mapa: lim(+(guarda('mapa') || 0) || 0, 0, M.MAPAS.length - 1) | 0, nivel: lim(+(guarda('nivel') || 0) || 0, 0, 3) | 0
+  visual: lim(+(guarda('visual') ?? 6) || 0, 0, 29) | 0, sens: +(guarda('sens') || 1) || 1, direto: guarda('direto') !== '0', nbots: lim(+(guarda('nbots') ?? 4) || 0, 0, 7) | 0, cheia: guarda('cheia') !== '0', suave: guarda('suave') === '1', quali: lim(+(guarda('quali') || 0) || 0, 0, 3) | 0, armas: [1, 0, 5], mapa: lim(+(guarda('mapa') || 0) || 0, 0, M.MAPAS.length - 1) | 0, nivel: lim(+(guarda('nivel') || 0) || 0, 0, 3) | 0
 };
 // robôs: fração do dano, reação (s), erro de mira, giro (rad/s), pausa entre rajadas, passo, alcance da visão (m)
 const NIVEIS = [
@@ -29,10 +29,17 @@ render.autoClear = false; render.shadowMap.enabled = true; render.shadowMap.type
 const NITIDEZ = [1.5, 1.25, 1, .85, .7, .55], QUALI = ['automática', 'alta', 'média', 'baixa'], auto = { i: 0, n: 0, soma: 0, bons: 0, antes: 0, inutil: 0, trava: 0, falhou: NITIDEZ.map(() => -1e9) };
 let escala = 1, contornoAte = Infinity;
 function poeQuali() { const i = cfg.quali ? [0, 2, 4][cfg.quali - 1] : auto.i, d = devicePixelRatio || 1, e = cfg.quali || i ? Math.min(d, NITIDEZ[i] * (d < 1 ? d : 1)) : Math.min(d, 1.5); pinceladas.value = i < 4 ? 1 : 0; contornoAte = i < 2 ? Infinity : i < 4 ? 42 : 20; if (e !== escala) { escala = e; tamanho(); } }
+// quanto tempo a placa de vídeo leva num quadro, medido de vez em quando (nem todo navegador deixa)
+const placa = { gl: render.getContext(), ms: 0, n: 0, q: null }; placa.ext = placa.gl.getExtension('EXT_disjoint_timer_query_webgl2');
+function medePlaca(f) {
+  const { gl, ext } = placa; if (!ext || cfg.quali || !jogando) return f();
+  if (placa.q) { if (gl.getQueryParameter(placa.q, gl.QUERY_RESULT_AVAILABLE)) { if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) { const m = gl.getQueryParameter(placa.q, gl.QUERY_RESULT) / 1e6; placa.ms = placa.ms ? placa.ms + (m - placa.ms) * .3 : m; } gl.deleteQuery(placa.q); placa.q = null; } return f(); }
+  if (++placa.n % 8) return f(); placa.q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, placa.q); f(); gl.endQuery(ext.TIME_ELAPSED_EXT);
+}
 function ajustaQuali(dt, ag) { // dt em ms, entre dois quadros
   if (cfg.quali || dt > 150 || !jogando || pausa) return; auto.soma += dt; if (++auto.n < 45) return; const m = auto.soma / auto.n, i = auto.i; auto.n = auto.soma = 0;
   if (auto.antes) { auto.inutil = m > auto.antes * .93 ? auto.inutil + 1 : 0; auto.antes = 0; if (auto.inutil >= 2) { auto.i = Math.max(0, i - 2); auto.inutil = 0; auto.trava = ag + 9e4; return poeQuali(); } } // diminuir não ajudou: o limite é outro
-  if (ag < auto.trava) return;
+  if (ag < auto.trava || (m > 19.5 && placa.ms && placa.ms < 9)) return; // a placa está folgada: baixar a imagem só deixaria feio
   if (m > 19.5 && i < NITIDEZ.length - 1) { auto.falhou[i] = ag; auto.antes = m; auto.i++; while (auto.i < NITIDEZ.length - 1 && Math.min(devicePixelRatio || 1, NITIDEZ[auto.i]) === escala) auto.i++; auto.bons = 0; return poeQuali(); }
   auto.bons = m < 17.6 ? auto.bons + 1 : 0; if (auto.bons > 16 && i && ag - auto.falhou[i - 1] > 12e4) { auto.i--; auto.bons = 0; poeQuali(); }
 }
@@ -184,7 +191,7 @@ function atira(e, erro = 0) {
     clarao(e, e.w, fins); ev('s', n, e.w, ...fins.slice(0, 3).flatMap(f => [f.x, f.y, f.z].map(v => +v.toFixed(1))));
     for (const [t, s] of soma) acerta(t, s.d * (e.bot ? nivelDe(e).dano : 1), e, e.w, s.c);
   }
-  if (e === eu) { coice += a.recuo; e.pit = lim(e.pit + a.recuo * .011, -1.5, 1.5); }
+  if (e === eu) { coice += a.recuo; subida += a.recuo * .011; }
   if (!e.mun[e.w]) recarrega(e);
   return true;
 }
@@ -846,7 +853,7 @@ function hudBomba() {
 }
 
 // ---------- arma na mão ----------
-const vm = new T.Group(); cena2.add(vm); let vmArma = null, vmN = -1, coice = 0, sobe = 1; const balanco = { x: 0, y: 0 };
+const vm = new T.Group(); cena2.add(vm); let vmArma = null, vmN = -1, coice = 0, subida = 0, sobe = 1; const balanco = { x: 0, y: 0 };
 const braco = () => { const cr = corMao(), c2 = new T.Color(cr).multiplyScalar(.6), c3 = new T.Color(cr).lerp(new T.Color('#ffffff'), .62), pele = PELES[Math.floor((eu ? visto().visual : cfg.visual) / 6)], p = new Pecas().add(bola(.056, 16), pele, 0, 0, 0, 0, 0, 0, 1, .95, 1.15).add(tubo(.062, .055), c2, 0, -.025, .06, PI / 2 + .5).add(tubo(.062, .9, .11), cr, 0, -.24, .45, PI / 2 + .5);
   for (let i = 0; i < 4; i++) p.add(bola(.0195, 10), pele, -.043 + i * .0285, .012 - Math.abs(i - 1.5) * .006, -.052 + Math.abs(i - 1.5) * .007, .5, 0, 0, .8, 1.5, 1.15); for (const y of [.16, .23]) p.add(tubo(.0665 + y * .05, .03, .0685 + y * .05, 20), c3, 0, -.012 - y * .479, .0 + y * .878 + .03, PI / 2 + .5); return p.malha(); }; // dedos e listras da manga
 // depois de morrer, 'olhado' é o jogador por cujos olhos se vê; no modo bomba só gente do próprio time
@@ -875,7 +882,9 @@ function escolhe(i) { if (eu.morto || i === undefined || i === eu.w) return; zoo
 const tecla = {}; let botao = false, zoom = false, semTrava = false, terceira = false, olhoY = 0, marcaX = 0, dorT = 0, fade = 0, avisoAte = 0, gatilho = false;
 const travado = () => document.pointerLockElement === $('tela');
 async function trava() {
-  if (semTrava) return; const t = async () => { await $('tela').requestPointerLock(); };
+  if (semTrava) return; const t = async () => { // mouse direto: sem a aceleração do sistema, a mira anda sempre o mesmo tanto. Onde não há suporte, vai o comum
+    if (cfg.direto) try { return await $('tela').requestPointerLock({ unadjustedMovement: true }); } catch (e) { if (e?.name !== 'NotSupportedError') throw e; } await $('tela').requestPointerLock();
+  };
   try { await t(); } catch (e) { await new Promise(r => setTimeout(r, 1400)); if (!jogando || pausa || travado()) return; try { await t(); } catch (e2) { semTrava = true; } }
 }
 document.addEventListener('pointerlockchange', () => { if (!travado() && jogando && !semTrava) abrePausa(); });
@@ -887,7 +896,10 @@ async function telaCheia() {
 addEventListener('beforeunload', e => { if (jogando && !pausa && !TESTE) { e.preventDefault(); e.returnValue = ''; } });
 function abrePausa() { pausa = true; botao = false; for (const k in tecla) tecla[k] = false; pPausa(); $('pausa').hidden = false; }
 function fechaPausa() { pausa = false; $('pausa').hidden = true; Som.liga(); trava(); telaCheia(); }
-addEventListener('mousemove', e => { if (!jogando || pausa || !eu || olhado || !(travado() || semTrava) || Math.abs(e.movementX) > 400) return; const s = .0022 * cfg.sens * (zoom ? ARMAS[eu.w].luneta ? .25 : .55 : 1); eu.yaw -= e.movementX * s; eu.pit = lim(eu.pit - e.movementY * s, -1.5, 1.5); balanco.x += e.movementX * .0002; balanco.y += e.movementY * .0002; });
+// O Chrome às vezes manda um salto falso, sozinho no meio de movimentos pequenos. Puxada rápida de verdade vem crescendo e vale inteira.
+let mouseAnt = 0, mouseEm = 0;
+const saltoFalso = e => { const d = Math.hypot(e.movementX, e.movementY), falso = d > 400 && e.timeStamp - mouseEm < 60 && d > mouseAnt * 8 + 100; mouseAnt = falso ? d / 8 : d; mouseEm = e.timeStamp; return falso; };
+addEventListener('mousemove', e => { if (!jogando || pausa || !eu || olhado || !(travado() || semTrava) || saltoFalso(e)) return; const s = .0022 * cfg.sens * (zoom ? ARMAS[eu.w].luneta ? .25 : .55 : 1); eu.yaw -= e.movementX * s; eu.pit = lim(eu.pit - e.movementY * s, -1.5, 1.5); balanco.x += e.movementX * .0002; balanco.y += e.movementY * .0002; });
 addEventListener('mousedown', e => { if (!jogando || pausa) return; if (!travado() && !semTrava) { trava(); return; } if (olhado) { if (e.button !== 1) escolheOlhado(e.button === 2 ? -1 : 1); return; } if (e.button === 0) botao = gatilho = true; if (e.button === 2 && !ARMAS[eu.w].faca) zoom = true; });
 addEventListener('mouseup', e => { if (e.button === 0) botao = false; if (e.button === 2) zoom = false; });
 addEventListener('contextmenu', e => { if (jogando) e.preventDefault(); });
@@ -1011,6 +1023,7 @@ function fotos() { // retrato de cada arma, tirado com o próprio motor do jogo
 $('levar').onclick = () => { cfg.armas = [...esc]; guarda('armas', JSON.stringify(esc)); $('escolha').hidden = true; pArmas(); if (!jogando) modelo.setArma(esc[0]); }; pArmas(); $('armas').onclick = abreEsc; $('desiste').onclick = () => { $('escolha').hidden = true; }; $('trocar').onclick = abreEsc;
 const pCheia = () => { $('cheia').textContent = 'Tela cheia: ' + (cfg.cheia ? 'sim' : 'não'); }; pCheia(); $('cheia').onclick = () => { cfg.cheia = !cfg.cheia; guarda('cheia', cfg.cheia ? 1 : 0); pCheia(); if (!cfg.cheia && document.fullscreenElement) document.exitFullscreen(); };
 const pSuave = () => { $('suave').textContent = 'Clarão da bang: ' + (cfg.suave ? 'escuro' : 'branco'); $('clarao').className = cfg.suave ? 'suave' : ''; }; pSuave(); $('suave').onclick = () => { cfg.suave = !cfg.suave; guarda('suave', cfg.suave ? 1 : 0); pSuave(); };
+const pDireto = () => { $('direto').textContent = 'Mouse: ' + (cfg.direto ? 'direto' : 'igual ao do Windows'); }; pDireto(); $('direto').onclick = () => { cfg.direto = !cfg.direto; guarda('direto', cfg.direto ? 1 : 0); pDireto(); };
 const pQuali = () => { $('quali').textContent = 'Gráficos: ' + QUALI[cfg.quali]; }; pQuali(); $('quali').onclick = () => { cfg.quali = (cfg.quali + 1) % 4; guarda('quali', cfg.quali); auto.i = 0; auto.trava = 0; pQuali(); poeQuali(); };
 $('volta').onclick = fechaPausa; $('sair').onclick = sai; $('sens').value = cfg.sens; $('sens').oninput = () => { cfg.sens = +$('sens').value; guarda('sens', cfg.sens); };
 $('mudo').onclick = () => { $('mudo').textContent = Som.alternaMudo() ? 'Som desligado' : 'Som ligado'; };
@@ -1085,7 +1098,8 @@ function remoto(e, dt) { // desenha um pouco no passado, entre duas posições r
 }
 function simula(dt) {
   relogio += dt; esperaTick(); rodadaTick(dt); if (!eu) return;
-  if (eu.morto) { eu.usa = false; if (relogio - eu.morto > VOLTA && !modoB()) nasce(eu); }
+  if (subida) { const s = subida < 1e-5 ? subida : subida * (1 - Math.exp(-dt * 38)); subida -= s; eu.pit = lim(eu.pit + s, -1.5, 1.5); } // o coice levanta a mira em uns 0,06 s, sem pulo
+  if (eu.morto) { subida = 0; eu.usa = false; if (relogio - eu.morto > VOLTA && !modoB()) nasce(eu); }
   else {
     const f = (tecla.KeyW || tecla.ArrowUp ? 1 : 0) - (tecla.KeyS || tecla.ArrowDown ? 1 : 0), l = (tecla.KeyD || tecla.ArrowRight ? 1 : 0) - (tecla.KeyA || tecla.ArrowLeft ? 1 : 0), s = Math.sin(eu.yaw), c = Math.cos(eu.yaw); if (f || l || tecla.Space) eu.danca = eu.danca && !!fim;
     eu.usa = !!tecla.KeyE && podeUsar(eu); const z = parada() || eu.usa ? 0 : zoom ? .6 : 1; eu.agacha = !!(tecla.ControlLeft || tecla.ControlRight || tecla.KeyC || eu.usa) && eu.chao && !eu.desliza && !fim; if (eu.agacha) eu.danca = false; eu.corre = !eu.agacha && !!(tecla.ShiftLeft || tecla.ShiftRight) && f > 0 && !zoom && !botao && !fim; mover(eu, (-s * f + c * l) * z, (-c * f - s * l) * z, tecla.Space && !parada() && !eu.usa, dt);
@@ -1171,13 +1185,13 @@ function aquece() {
   render.setPixelRatio(1); render.setSize(160, 90, false); for (const k of [2, 1, 0]) { poeMapa(k); render.shadowMap.needsUpdate = true; render.clear(); render.render(cena, cam); } render.clearDepth(); render.render(cena2, cam2);
   for (const [o, v, f] of era) { if (!grupos.includes(o)) o.visible = v; o.frustumCulled = f; } for (const l of guardadas) for (const g of l) g.visible = false; for (const m of livresF) m.visible = false; cena.remove(...extra, sp); vm.clear(); vmN = -1; l1 = null;
 }
-function desenha() { if (window.SEM_DESENHO) return; contornoPerto(); render.clear(); render.render(cena, cam); if (jogando) { render.clearDepth(); render.render(cena2, cam2); } }
+function desenha() { if (window.SEM_DESENHO) return; contornoPerto(); medePlaca(() => { render.clear(); render.render(cena, cam); if (jogando) { render.clearDepth(); render.render(cena2, cam2); } }); }
 
 async function comeca() {
   const fl = $('fonte'); if (!fl.sheet) await new Promise(r => { fl.addEventListener('load', r); fl.addEventListener('error', r); setTimeout(r, 3000); }); fl.media = 'all';
   try { await Promise.race([document.fonts.load('40px "Lilita One"', 'Áçã'), new Promise(r => setTimeout(r, 2500))]); } catch (e) { /* segue com a fonte padrão */ }
   for (const k of [2, 1, 0]) { poeMapa(k); const c = botMapa[k].firstChild; c.getContext('2d').drawImage(minis[k][0], 0, 0, c.width, c.height); } fotos(); fotosLoja(); aquece(); esqueceFormas(); poeQuali(); tamanho(); render.shadowMap.needsUpdate = true;
-  if (TESTE) Object.assign(window, { J: { vm, desliza, M, render, auto, ajustaQuali, mao, aquece, bomba: { get soltas() { return todasSoltas(); }, jogaPip, claraoEm, destinoBot, noSitio, get plano() { return plano; }, set plano(v) { plano = v; }, fumacas, fumacaEntre, cegueira, voando, get olhado() { return olhado; }, get marcas() { return [marcaX > 0, dorT > 0, setas.size]; }, solta, pede, largaArma, compra, vende, valorVenda, LOJA, podeComprar, conduz, comecaRodada, podeUsar, ataca, poeTime, doTime }, get pl() { return pl; }, set pl(v) { pl = v; }, mudaMapa, mudaConf, partidas, get conf() { return conf; }, get partida() { return partida; }, get mapa() { return mapa; }, get voto() { return voto; }, ents, pares, cam, passo, entra, desenha, atira, fere, acerta, granadas, mira, eventos, estado, tecla, sai, cfg, set zoom(v) { zoom = v; }, get eu() { return eu; }, get rede() { return rede; }, get EU() { return EU; }, get relogio() { return relogio; }, set danca(v) { eu.danca = v; }, get fim() { return fim; }, get rodada() { return rodada; } } });
+  if (TESTE) Object.assign(window, { J: { vm, desliza, M, render, auto, placa, ajustaQuali, mao, aquece, bomba: { get soltas() { return todasSoltas(); }, jogaPip, claraoEm, destinoBot, noSitio, get plano() { return plano; }, set plano(v) { plano = v; }, fumacas, fumacaEntre, cegueira, voando, get olhado() { return olhado; }, get marcas() { return [marcaX > 0, dorT > 0, setas.size]; }, solta, pede, largaArma, compra, vende, valorVenda, LOJA, podeComprar, conduz, comecaRodada, podeUsar, ataca, poeTime, doTime }, get pl() { return pl; }, set pl(v) { pl = v; }, mudaMapa, mudaConf, partidas, get conf() { return conf; }, get partida() { return partida; }, get mapa() { return mapa; }, get voto() { return voto; }, ents, pares, cam, passo, entra, desenha, atira, fere, acerta, granadas, mira, eventos, estado, tecla, sai, cfg, set zoom(v) { zoom = v; }, get eu() { return eu; }, get rede() { return rede; }, get EU() { return EU; }, get relogio() { return relogio; }, set danca(v) { eu.danca = v; }, get fim() { return fim; }, get rodada() { return rodada; } } });
   if (!window.SEM_LACO) requestAnimationFrame(quadro);
 }
 comeca();

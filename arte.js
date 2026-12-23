@@ -110,7 +110,19 @@ function despeja(g, m, o, i) { // copia a forma g, transformada por m, para os v
   for (let k = 0; k < n; k++) { const q = (i + k) * 3; vP.fromBufferAttribute(p, k).applyMatrix4(m).toArray(o.position, q); vP.fromBufferAttribute(a, k).applyMatrix3(mN).normalize().toArray(o.normal, q); vP.fromBufferAttribute(b, k).applyMatrix3(mN).normalize().toArray(o.nsuave, q); }
   return n;
 }
-const monta = o => { const g = new T.BufferGeometry(); for (const k in o) g.setAttribute(k, new T.BufferAttribute(o[k], 3)); return g; };
+// Vértices iguais viram um só, com índice: a placa de vídeo calcula cada um uma vez, em vez de repetir por triângulo.
+function monta(o) {
+  const ks = Object.keys(o), n = o.position.length / 3, bits = ks.map(k => new Uint32Array(o[k].buffer)), ix = new Uint32Array(n); let cap = 1024; while (cap < n * 2) cap *= 2;
+  const tab = new Int32Array(cap).fill(-1); let u = 0;
+  for (let i = 0; i < n; i++) {
+    let h = 7; for (const b of bits) for (let e = 0; e < 3; e++) h = Math.imul(h ^ b[i * 3 + e], 0x9e3779b1) ^ (h >>> 15); h = (h ^ (h >>> 13)) & (cap - 1);
+    for (;; h = (h + 1) & (cap - 1)) {
+      const j = tab[h]; if (j < 0) { tab[h] = u; for (const b of bits) for (let e = 0; e < 3; e++) b[u * 3 + e] = b[i * 3 + e]; ix[i] = u++; break; }
+      let igual = true; for (const b of bits) if (b[j * 3] !== b[i * 3] || b[j * 3 + 1] !== b[i * 3 + 1] || b[j * 3 + 2] !== b[i * 3 + 2]) { igual = false; break; } if (igual) { ix[i] = j; break; }
+    }
+  }
+  const g = new T.BufferGeometry(); for (const k of ks) g.setAttribute(k, new T.BufferAttribute(o[k].slice(0, u * 3), 3)); g.setIndex(new T.BufferAttribute(u < 65536 ? new Uint16Array(ix) : ix, 1)); return g;
+}
 // Junta várias peças coloridas numa malha só.
 export class Pecas {
   constructor() { this.l = []; }
