@@ -5,19 +5,20 @@ import * as Som from './som.js';
 import { SemRede, SalaClaude, SalaMista } from './rede.js';
 
 const $ = i => document.getElementById(i), PI = Math.PI, rnd = (a, b) => a + Math.random() * (b - a), lim = (v, a, b) => Math.max(a, Math.min(b, v));
-const TESTE = location.hash === '#teste', META = 15, VOLTA = 3.2, MAXBOTS = 7, VERSAO = 4, RAIO = .4, ALT = 1.5, OLHO = 1.24, VEL = 6.8;
+const TESTE = location.hash === '#teste', META = 15, VOLTA = 3.2, MAXBOTS = 7, VERSAO = 5, RAIO = .4, ALT = 1.5, OLHO = 1.24, VEL = 6.8;
 const EU = Math.random().toString(36).slice(2, 9).padEnd(7, '0');
 const NOMES = ['Parafuso', 'Dona Fusível', 'Capitão Miojo', 'Tia Marte', 'Robô Zé', 'Pão de Queijo', 'Pixelino', 'Seu Cometa'];
 const guarda = (k, v) => { try { if (v === undefined) return localStorage.getItem('nave.' + k); localStorage.setItem('nave.' + k, v); } catch (e) { return null; } };
 const cfg = {
   nome: guarda('nome') || 'Tripulante ' + Math.floor(rnd(10, 99)), modo: guarda('modo') === '1' ? 1 : 0, cor: lim(+(guarda('cor') ?? 5) || 0, 0, CORES.length - 1),
-  visual: lim(+(guarda('visual') ?? 6) || 0, 0, 29) | 0, sens: +(guarda('sens') || 1) || 1, nbots: lim(+(guarda('nbots') ?? 4) || 0, 0, 7) | 0, cheia: guarda('cheia') !== '0', suave: guarda('suave') === '1', quali: lim(+(guarda('quali') || 0) || 0, 0, 3) | 0, armas: [1, 0, 5], mapa: guarda('mapa') === '1' ? 1 : 0, nivel: lim(+(guarda('nivel') || 0) || 0, 0, 2) | 0
+  visual: lim(+(guarda('visual') ?? 6) || 0, 0, 29) | 0, sens: +(guarda('sens') || 1) || 1, nbots: lim(+(guarda('nbots') ?? 4) || 0, 0, 7) | 0, cheia: guarda('cheia') !== '0', suave: guarda('suave') === '1', quali: lim(+(guarda('quali') || 0) || 0, 0, 3) | 0, armas: [1, 0, 5], mapa: guarda('mapa') === '1' ? 1 : 0, nivel: lim(+(guarda('nivel') || 0) || 0, 0, 3) | 0
 };
 // robôs: fração do dano, reação (s), erro de mira, giro (rad/s), pausa entre rajadas, passo, alcance da visão (m)
 const NIVEIS = [
   { n: 'fáceis', dano: .28, reage: 1.1, erro: 2.3, giro: 3.2, pausa: 2.2, passo: .72, ve: 22 },
   { n: 'médios', dano: .45, reage: .6, erro: 1.4, giro: 5, pausa: 1.3, passo: .9, ve: 27 },
-  { n: 'difíceis', dano: .7, reage: .35, erro: .8, giro: 7, pausa: .8, passo: 1, ve: 32 }
+  { n: 'difíceis', dano: .7, reage: .35, erro: .8, giro: 7, pausa: .8, passo: 1, ve: 32 },
+  { n: 'insanos', dano: .85, reage: .27, erro: .5, giro: 8, pausa: .7, passo: 1, ve: 46, insano: true }
 ];
 try { const a = [...new Set(JSON.parse(guarda('armas')))].filter(i => ARMAS[i]); if (a.length === 3) cfg.armas = a; } catch (e) { /* fica com o padrão */ }
 
@@ -93,7 +94,7 @@ class Ent {
 }
 function nasce(e, quieto) {
   let m = null, mv = -1; for (let i = 0; i < 14; i++) { const p = modoB() ? lugarDaBase(e) : M.pontoSolto(); let d = 60; for (const o of ents.values()) if (o !== e && !o.morto) d = Math.min(d, Math.hypot(o.x - p.x, o.z - p.z)); if (d > mv) { mv = d; m = p; } }
-  Object.assign(e, { x: m.x, z: m.z, y: 0, vx: 0, vy: 0, vz: 0, corre: false, desliza: false, agacha: false, hp: 100, morto: 0, prot: modoB() ? 0 : relogio + 1.8, usa: false, guarda: 0, rec: 0, mun: ARMAS.map(a => a.pente), danca: false, levou: -99, alvo: null, rota: null, cego: 0 }); if (!modoB()) e.pip = [1, 1];
+  Object.assign(e, { x: m.x, z: m.z, y: 0, vx: 0, vy: 0, vz: 0, corre: false, desliza: false, agacha: false, hp: 100, morto: 0, prot: modoB() ? 0 : relogio + 1.8, guarda: 0, rec: 0, mun: ARMAS.map(a => a.pente), danca: false, levou: -99, alvo: null, rota: null, cego: 0, men: null, usa: false }); if (!modoB()) e.pip = [1, 1];
   e.yaw = Math.atan2(e.x - M.W, e.z - M.H); e.pit = 0; if (!quieto) nuvem(e.x, .8, e.z, 14, ['#fff', CORES[corDe(e)]], 3, .13, .4, 0);
   if (e === eu) { Som.toca('nasce'); olhoY = 0; limpaSetas(); }
   if (e === eu) { if (!modoB()) e.kit = [...cfg.armas]; if (!e.kit.includes(e.w)) e.w = e.kit[0]; trocaVM(); }
@@ -178,10 +179,10 @@ function atira(e, erro = 0) {
     for (let i = 0; i < (a.balas || 1); i++) {
       const s = abre + erro, r = Math.sqrt(Math.random()) * s, q = rnd(0, 2 * PI), d = dirDe(e.yaw + Math.cos(q) * r, lim(e.pit + Math.sin(q) * r, -1.55, 1.55)), h = mira(e, o, d, 90);
       fins.push(o.clone().addScaledVector(d, h.t));
-      if (h.alvo) { const s = soma.get(h.alvo) || { d: 0, c: false }; s.d += a.dano * (h.cab && !(e.bot && !conf.nivel) ? a.cabeca : 1) * (a.alc ? lim(a.alc(h.t), a.min, 1) : 1); s.c ||= h.cab; soma.set(h.alvo, s); }
+      if (h.alvo) { const s = soma.get(h.alvo) || { d: 0, c: false }; s.d += a.dano * (h.cab && !(e.bot && nivelDe(e) === NIVEIS[0]) ? a.cabeca : 1) * (a.alc ? lim(a.alc(h.t), a.min, 1) : 1); s.c ||= h.cab; soma.set(h.alvo, s); }
     }
     clarao(e, e.w, fins); ev('s', n, e.w, ...fins.slice(0, 3).flatMap(f => [f.x, f.y, f.z].map(v => +v.toFixed(1))));
-    for (const [t, s] of soma) acerta(t, s.d * (e.bot ? NIVEIS[conf.nivel].dano : 1), e, e.w, s.c);
+    for (const [t, s] of soma) acerta(t, s.d * (e.bot ? nivelDe(e).dano : 1), e, e.w, s.c);
   }
   if (e === eu) { coice += a.recuo; e.pit = lim(e.pit + a.recuo * .011, -1.5, 1.5); }
   if (!e.mun[e.w]) recarrega(e);
@@ -246,7 +247,7 @@ function granadaTick(dt) {
     if (!bateu && g.t > 0) continue; cena.remove(g.m); granadas.splice(i, 1); if (!g.meu) continue;
     const p = g.p; explode(p.x, p.y, p.z); ev('b', +p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1));
     if (g.e.morto) continue; // quem já caiu não machuca ninguém, nem com a granada que deixou no ar
-    for (const e of [...ents.values()]) { if (e.morto) continue; const d = Math.hypot(e.x - p.x, e.y + .7 - p.y, e.z - p.z); if (d > 2.9 || !M.ve({ x: p.x - vA.x * .2, y: p.y + .1, z: p.z - vA.z * .2 }, { x: e.x, y: e.y + .8, z: e.z })) continue; const f = lim(1.25 - d / 2.9, .2, 1); if (e.meu) { e.vy = Math.max(e.vy, 0) + 7 * f; e.chao = false; e.vx += (e.x - p.x) * 3 * f; e.vz += (e.z - p.z) * 3 * f; } acerta(e, ARMAS[3].dano * f * (e === g.e ? .35 : g.e.bot ? NIVEIS[conf.nivel].dano : 1), g.e, 3, false); }
+    for (const e of [...ents.values()]) { if (e.morto) continue; const d = Math.hypot(e.x - p.x, e.y + .7 - p.y, e.z - p.z); if (d > 2.9 || !M.ve({ x: p.x - vA.x * .2, y: p.y + .1, z: p.z - vA.z * .2 }, { x: e.x, y: e.y + .8, z: e.z })) continue; const f = lim(1.25 - d / 2.9, .2, 1); if (e.meu) { e.vy = Math.max(e.vy, 0) + 7 * f; e.chao = false; e.vx += (e.x - p.x) * 3 * f; e.vz += (e.z - p.z) * 3 * f; } acerta(e, ARMAS[3].dano * f * (e === g.e ? .35 : g.e.bot ? nivelDe(g.e).dano : 1), g.e, 3, false); }
   }
 }
 
@@ -298,7 +299,7 @@ function limpaPips() { while (voando.length) tiraPip(0); for (const f of fumacas
 // ---------- robôs ----------
 const vivos = e => [...ents.values()].filter(o => o !== e && !o.morto && !amigos(o, e));
 function botTick(b, dt) {
-  if (b.morto) return; if (relogio < b.cego - .5) { b.alvo = null; b.usa = false; b.agacha = false; b.yaw += Math.sin(relogio * 5 + b.x) * dt * 2; return mover(b, 0, 0, false, dt); } b.usa = !b.alvo && podeUsar(b); if (b.usa) { b.agacha = true; mover(b, 0, 0, false, dt); if (relogio > (b.pensa || 0)) b.usou = 0; } else b.agacha = false; const o = olho(b), N = NIVEIS[conf.nivel];
+  if (b.morto) return; if (nivelDe(b).insano) return botInsano(b, dt); b.corre = false; if (relogio < b.cego - .5) { b.alvo = null; b.usa = false; b.agacha = false; b.yaw += Math.sin(relogio * 5 + b.x) * dt * 2; return mover(b, 0, 0, false, dt); } b.usa = !b.alvo && podeUsar(b); if (b.usa) { b.agacha = true; mover(b, 0, 0, false, dt); if (relogio > (b.pensa || 0)) b.usou = 0; } else b.agacha = false; const o = olho(b), N = nivelDe(b);
   if (relogio > (b.pensa || 0)) {
     b.pensa = relogio + rnd(.18, .32); let m = null, md = N.ve;
     for (const e of vivos(b)) { const d = Math.hypot(e.x - b.x, e.z - b.z); if (d > md || relogio < e.prot) continue; const an = Math.abs(((Math.atan2(b.x - e.x, b.z - e.z) - b.yaw) % (2 * PI) + 3 * PI) % (2 * PI) - PI); if (an > 1.1 && d > 5 && e !== b.alvo && !(b.agressor === e && relogio - b.levou < 2)) continue; const c = { x: e.x, y: e.y + .9, z: e.z }; if (M.ve(o, c) && !(fumacas.size && fumacaEntre(o, c))) { m = e; md = d; } }
@@ -325,6 +326,134 @@ function botTick(b, dt) {
   if (b.usa) return; if (parada()) wx = wz = 0; mover(b, wx * N.passo, wz * N.passo, pula, dt);
 }
 
+// ---------- bots insanos ----------
+// Jogam melhor, sem trapaça: só sabem o que viram (sem parede nem fumaça no meio), o que ouviram (com erro) e o que um parceiro avisou.
+// b.men guarda o que cada um tem na cabeça e recomeça a cada vida: sabe (último lugar de um inimigo), foge (abrigo), joga (smoke ou bang na mão).
+const IDEAL = [9, 13, 5, 10, 22, 1.5, 7, 11], rumo = (a, b) => Math.atan2(a.x - b.x, a.z - b.z), longe = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const nivelDe = e => NIVEIS[e.nv ?? conf.nivel];
+let tatica = { n: -1 };
+function lembra(b, e, x, z, certo) {
+  const s = { x, z, t: relogio, e, certo }; const o = b.men.sabe; if (!certo && o && o.certo && relogio - o.t < 1.5) return; b.men.sabe = s;
+  if (certo && modoB()) for (const p of doTime(b.time)) if (p !== b && p.bot && p.men && !p.morto && !(p.men.sabe && relogio - p.men.sabe.t < 2)) p.men.sabe = { ...s, certo: false };
+}
+function percebe(b, N) { // devolve quem ele está vendo; o resto vai para a memória
+  const o = olho(b); let m = null, md = 1e9;
+  for (const e of vivos(b)) {
+    const d = longe(e, b); if (relogio < e.prot) continue;
+    if (d < N.ve && (d < 2.5 || Math.abs(volta2(rumo(b, e) - b.yaw)) < 1.05)) {
+      const c = { x: e.x, y: e.y + (e.agacha || e.desliza ? .6 : .9), z: e.z }, t = { x: e.x, y: e.y + altOlho(e), z: e.z };
+      if ((M.ve(o, c) || M.ve(o, t)) && !(fumacas.size && fumacaEntre(o, c))) { lembra(b, e, e.x, e.z, true); const q = d * (e === b.alvo ? .6 : 1); if (q < md) { m = e; md = q; } continue; }
+    }
+    const tiro = relogio - e.atirou < .3, passo = e.vel > 2 && e.chao && !e.agacha && !e.desliza; if (!tiro && !passo) continue;
+    const ate = (tiro ? 34 : e.corre ? 17 : 12) * (M.ve(o, { x: e.x, y: e.y + 1, z: e.z }) ? 1 : .7); if (d < ate && !(b.men.ouviu > relogio)) { b.men.ouviu = relogio + .5; const r = .8 + d * .13; lembra(b, e, e.x + rnd(-r, r), e.z + rnd(-r, r), false); }
+  }
+  if (b.agressor && relogio - b.levou < .3 && !m && !b.agressor.morto) { const r = 1 + longe(b, b.agressor) * .15; lembra(b, b.agressor, b.agressor.x + rnd(-r, r), b.agressor.z + rnd(-r, r), false); } // sentiu de onde veio, como a seta vermelha do jogador
+  const s = b.men.sabe; if (s && (s.e.morto || relogio - s.t > 12)) b.men.sabe = null;
+  return m;
+}
+function abrigo(b, de) { // lugar perto que o inimigo não vê
+  const o = { x: de.x, y: OLHO, z: de.z }; let m = null, md = 1e9;
+  for (let i = 0; i < 22; i++) { const a = rnd(0, 2 * PI), r = rnd(1.5, 9), x = b.x + Math.cos(a) * r, z = b.z + Math.sin(a) * r, p = { x, z }; if (!M.passa(x, z) || !M.retaLivre(b.x, b.z, x, z)) continue; const q = r + (longe(p, de) < longe(b, de) - 1 ? 5 : 0); if (q < md && !M.ve(o, { x, y: .9, z })) { m = p; md = q; } }
+  return m;
+}
+function quina(b, p) { // até onde ele enxerga no caminho para p: é ali que alguém vai aparecer
+  const r = M.caminho(b.x, b.z, p.x, p.z), o = olho(b); let u = null; for (let i = 1; i < r.length; i += 2) { if (!M.ve(o, { x: r[i].x, y: 1, z: r[i].z })) break; u = r[i]; } return u;
+}
+function preparaPip(b, k, p) { // calcula a força do arco: o alcance vem só da inclinação, como no jogador
+  const d = longe(b, p); if (!b.pip[k] || d < 3 || d > 19 || b.men.joga) return false; let pit = 0, me = 1e9;
+  for (let q = -.35; q < .8; q += .05) { const vy = Math.sin(q) * 14 + 3, t = (vy + Math.sqrt(vy * vy + 28 * 1.2)) / 14, e = Math.abs(Math.cos(q) * 14 * t * 1.25 - d); if (e < me) { me = e; pit = q; } }
+  b.men.joga = { k, yaw: rumo(b, p), pit, ate: relogio + 1.2 }; return true;
+}
+const armaBoa = (b, d) => { let m, md = 1e9; for (const w of b.kit) { if (w === 5 || b.mun[w] <= 0) continue; const q = Math.abs(d - IDEAL[w]) + (ehPistola(w) ? 9 : 0) + (w === 4 && d < 6 ? 14 : 0) + (w === b.w ? -3 : 0); if (q < md) { m = w; md = q; } } return m; };
+function trocaBot(b, w) { if (w === undefined || w === b.w) return; b.w = w; b.rec = 0; b.prox = Math.max(b.prox, relogio + .35); }
+function preparaTatica() { // uma vez por rodada: onde o ataque se junta antes de entrar em cada lugar
+  const S = M.atual.sitios, base = { x: (M.atual.bases[0][0] + M.atual.bases[0][2] / 2) * M.C, z: (M.atual.bases[0][1] + M.atual.bases[0][3] / 2) * M.C };
+  tatica = { n: pl.n, mapa, base, reune: S.map(s => { const r = M.caminho(base.x, base.z, s.x, s.z); return r[Math.max(0, r.length - 20)] || base; }), entra: 0, trocou: false };
+}
+function pensaAtaque() { // o time entra junto; se o lugar estiver cheio ou custar caro, troca uma vez
+  const bots = vivosDo(ladoAtaque()).filter(e => e.bot && e.men), c = ents.get(pl.d); if (!bots.length || pl.s === 2) return; const p = tatica.reune[plano];
+  if (!tatica.entra) { const la = bots.filter(b => longe(b, p) < 7 || longe(b, M.atual.sitios[plano]) < 15).length; if (la >= bots.length || pl.t < 62) tatica.entra = relogio; }
+  const s = M.atual.sitios[plano], vistos = new Set(bots.filter(b => b.men.sabe && relogio - b.men.sabe.t < 4 && longe(b.men.sabe, s) < 14).map(b => b.men.sabe.e)), perdeu = doTime(ladoAtaque()).length - vivosDo(ladoAtaque()).length;
+  if (!tatica.trocou && pl.t > 48 && c && !noSitio(c) && longe(c, s) > 9 && (vistos.size >= 3 || (perdeu >= 1 && vistos.size >= 2 && vistos.size >= bots.length))) { tatica.trocou = true; tatica.entra = 0; plano = 1 - plano; for (const b of bots) { b.rota = null; b.guarda = 0; } }
+}
+const emVolta = (p, r0, r1, vendo) => { let u = p; for (let i = 0; i < 30; i++) { const a = rnd(0, 2 * PI), r = rnd(r0, r1), x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r; if (!M.passa(x, z)) continue; u = { x, z }; if (!vendo || M.ve({ x, y: OLHO, z }, { x: p.x, y: 1, z: p.z })) return u; } return u; };
+function objetivo(b) { // { x, z, fica: segundos no lugar, olha: de onde o perigo vem }
+  const c = b.men, s = c.sabe, S = M.atual.sitios;
+  if (!modoB() || !pl) {
+    if (b.hp < 60) { const k = kits.filter(k => k.volta < relogio).sort((a, q) => longe(a, b) - longe(q, b))[0]; if (k && longe(k, b) < 30) return { x: k.x, z: k.z }; }
+    if (s && relogio - s.t < 9) return { x: s.x, z: s.z, caca: true }; return { ...M.pontoSolto(), fica: Math.random() < .25 ? rnd(1, 2.5) : 0 };
+  }
+  const at = ataca(b);
+  if (pl.s === 2 && pl.t < 6.5 && longe(b, pl) < 19 && !(!at && pl.t > T_LUVA + longe(b, pl) / 6 && b.luva)) { const q = emVolta(b, 9, 20); if (longe(q, pl) > longe(b, pl)) return { ...q, corre: true }; } // vai estourar: sai de perto
+  if (principal(b) === undefined && pl.s !== 2) { const i = todasSoltas().filter(i => !ehPistola(i.w) && longe(i, b) < 12 && M.passa(i.x, i.z)).sort((a, q) => longe(a, b) - longe(q, b))[0]; if (i) return { x: i.x, z: i.z }; }
+  if (at) {
+    if (pl.s === 1) { const l = vivosDo(b.time).filter(e => e.bot).sort((a, q) => longe(a, pl) - longe(q, pl)); return l[0] === b ? { x: pl.x, z: pl.z } : { ...emVolta(pl, 2, 6, true), fica: 1.5 }; }
+    if (pl.s === 2) return { ...emVolta(pl, 5, 11, true), fica: rnd(5, 9), olha: s || S[1 - sitioPerto(pl)] };
+    const q = ents.get(pl.d); if (q && !q.bot && !q.morto && longe(q, S[sitioPerto(q)]) >= 20) return { ...emVolta(q, 1.5, 5), fica: .6 };
+    const i = q && !q.bot && !q.morto ? sitioPerto(q) : plano, l = S[i];
+    if (!tatica.entra && !(q && !q.bot)) return { ...emVolta(tatica.reune[i], 0, 4), fica: 1, olha: l };
+    if (q === b) return relogio - tatica.entra < 1.6 ? { ...emVolta(b, 0, 2), fica: .5, olha: l } : emVolta(l, 0, l.r - 1.2); // quem leva a bomba entra por último
+    return { ...emVolta(l, 1.5, 7.5, true), fica: rnd(1.5, 3), olha: b.men.sabe };
+  }
+  if (pl.s === 2) { const perto = vivosDo(b.time).filter(e => longe(e, pl) < 16).length; if (longe(b, pl) > 14 && pl.t > 24 && perto < Math.min(2, vivosDo(b.time).length)) { const r = M.caminho(b.x, b.z, pl.x, pl.z), p = r[Math.max(0, r.length - 18)]; if (p && longe(p, b) > 2) return p; } const l = vivosDo(b.time).filter(e => e.bot).sort((a, q) => longe(a, pl) - (a.luva ? 5 : 0) - longe(q, pl) + (q.luva ? 5 : 0)); return l[0] === b || pl.t < 12 ? { x: pl.x, z: pl.z } : { ...emVolta(pl, 2, 6, true), fica: 2 }; }
+  if (s && relogio - s.t < 4 && s.certo && longe(s, S[sitioPerto(s)]) < 22) { const q = ents.get(pl.d), n = new Set(doTime(b.time).filter(e => e.men?.sabe && relogio - e.men.sabe.t < 4).map(e => e.men.sabe.e)).size; if (s.e === q || n >= 2) alerta = { i: sitioPerto(s), t: relogio + 14 }; }
+  const chama = relogio < alerta.t && ordemBot(b) % 3, i = chama ? alerta.i : (ordemBot(b) + pl.n) % 2; return { ...emVolta(S[i], 2, chama ? 7 : 9, true), fica: chama ? rnd(2, 4) : rnd(6, 12), olha: tatica.base };
+}
+function botInsano(b, dt) {
+  const c = b.men ||= {}, N = nivelDe(b); if (relogio < b.cego - .5) { b.alvo = null; b.usa = false; c.joga = null; b.agacha = true; return mover(b, 0, 0, false, dt); } // cego: abaixa e espera
+  if (modoB() && pl) { if (tatica.n !== pl.n || tatica.mapa !== mapa) preparaTatica(); if (relogio > (tatica.pensa || 0) && pl.f === 1) { tatica.pensa = relogio + .5; pensaAtaque(); } }
+  if (relogio > (b.pensa || 0)) {
+    b.pensa = relogio + rnd(.12, .22); const antes = c.sabe, m = percebe(b, N);
+    if (m && m !== b.alvo) { b.viu = relogio - (antes?.e === m && relogio - antes.t < 1.2 ? N.reage * .4 : 0); c.cabeca = Math.random() < .3; c.valente = Math.random() < .3; }
+    if (!m && b.alvo && !b.alvo.morto) { c.espreita = Math.random() < .5 ? relogio + rnd(1, 2.4) : 0; b.rota = null; b.guarda = 0; } b.alvo = m;
+    const s = c.sabe, d = s ? longe(b, s) : 99;
+    if (m) { if (relogio > (b.troca || 0) || b.mun[b.w] <= 0) { b.troca = relogio + 1.5; trocaBot(b, armaBoa(b, d)); } }
+    const mal = b.hp < 38 && !c.valente || b.rec || b.mun[b.w] <= 0; // machucado ou sem munição: sai da mira
+    if (m && mal && d > 3.5 && !c.foge && relogio > (c.fugiu || 0)) { c.fugiu = relogio + 5; const p = abrigo(b, m); if (p) { c.foge = { ...p, ate: relogio + rnd(2.2, 3.6) }; b.rota = null; if (b.hp < 38 && b.pip[0]) preparaPip(b, 0, { x: b.x + (m.x - b.x) / d * 4, z: b.z + (m.z - b.z) / d * 4 }); } }
+    if (!m && s && !c.joga && b.pip[1] && relogio - s.t < 3 && d > 6 && d < 24 && relogio > (c.pip || 0) && !parada() && !b.rec) { c.pip = relogio + 6; const q = quina(b, s); if (q && !doTime2(b).some(o => longe(o, q) < 3) && preparaPip(b, 1, q)) c.foge = null; } // bang na quina antes de aparecer
+    if (!m && modoB() && b.pip[0] && !c.joga && !parada() && relogio > (c.pip || 0)) { const S = M.atual.sitios; let p = null;
+      if (ataca(b) && pl.s === 0 && tatica.entra) { const l = S[plano], r = M.atual.bases[1], q = { x: (r[0] + r[2] / 2) * M.C, z: (r[1] + r[3] / 2) * M.C }, k = longe(l, q) || 1; if (longe(b, l) < 17) p = { x: l.x + (q.x - l.x) / k * (l.r + 1), z: l.z + (q.z - l.z) / k * (l.r + 1) }; }
+      else if (!ataca(b) && pl.s === 2 && longe(b, pl) < 13) p = pl; // fumaça para desarmar escondido
+      if (p && ![...fumacas.values()].some(f => longe(f, p) < 4) && !voando.some(g => !g.k) && M.ve(olho(b), { x: p.x, y: 1.6, z: p.z })) { c.pip = relogio + 4; preparaPip(b, 0, p); } }
+    b.erro = rnd(-1, 1) * .05 * N.erro; b.erroP = rnd(-1, 1) * .035 * N.erro;
+  }
+  const s = c.sabe, novo = s && relogio - s.t < 3; b.usa = !b.alvo && !c.joga && podeUsar(b) && !(novo && s.certo && relogio - s.t < .7);
+  if (b.usa) { b.agacha = true; b.corre = false; return mover(b, 0, 0, false, dt); }
+  let wx = 0, wz = 0, ay = b.yaw, ap = 0, abaixa = false, corre = false, giro = N.giro;
+  const segue = () => { while (b.rota.length > 1 && longe(b.rota[0], b) < .5) b.rota.shift(); let i = Math.min(7, b.rota.length - 1); while (i > 0 && !M.retaLivre(b.x, b.z, b.rota[i].x, b.rota[i].z)) i--; if (i > 0) b.rota.splice(0, i); const p = b.rota[0]; if (!p) return false; const d = longe(p, b); if (d < .45) { b.rota.shift(); return b.rota.length > 0; } wx = (p.x - b.x) / d; wz = (p.z - b.z) / d; return true; };
+  const e = b.alvo && !b.alvo.morto ? b.alvo : null;
+  if (e) {
+    const d = longe(e, b), ad = b.w === 3 ? d / 23 : .05, alto = c.cabeca && !e.desliza ? altOlho(e) : e.desliza ? .4 : e.agacha ? .55 : .8; ay = Math.atan2(b.x - e.x - e.vx * ad, b.z - e.z - e.vz * ad) + b.erro; ap = Math.atan2(e.y + alto - b.y - altOlho(b) + (b.w === 3 ? d * .012 : 0), d) + b.erroP;
+    if (relogio > (b.vira || 0)) { b.vira = relogio + rnd(.35, .85); b.lat = Math.random() < .5 ? -1 : 1; const q = IDEAL[b.w], seg = modoB() && (ataca(b) ? pl.s === 2 : pl.s !== 2); b.avanca = d > q + 4 ? seg ? 0 : .8 : d < q - 4 ? -.8 : rnd(-.35, .35); c.baixo = d > 9 && Math.random() < .3; }
+    if (!c.foge) { const fx = -Math.sin(ay), fz = -Math.cos(ay); wx = (fx * b.avanca - fz * b.lat) * .8; wz = (fz * b.avanca + fx * b.lat) * .8; if (!M.passa(b.x + wx, b.z + wz)) { b.lat *= -1; wx = -fz * b.lat * .8; wz = fx * b.lat * .8; if (!M.passa(b.x + wx, b.z + wz)) wx = wz = 0; } if (b.w === 4 && relogio > b.prox - .25) wx = wz = 0; abaixa = !!c.baixo; }
+    if (relogio - b.viu > N.reage && Math.abs(volta2(ay - b.yaw)) < .08 && relogio > (b.folga || 0) && !c.joga) { if (atira(b, .005)) { c.serie = (c.serie || 0) + 1; if (c.serie >= (ARMAS[b.w].auto ? d > 14 ? 6 : 14 : 3)) { c.serie = 0; b.folga = relogio + rnd(.12, .35) * N.pausa; } } }
+  } else {
+    if (novo && longe(s, b) < 26) { ay = rumo(b, s); giro *= .8; } // mira onde o inimigo deve aparecer
+    if (!c.foge) {
+      if (c.espreita > relogio && s) abaixa = true;
+      else if (b.guarda > relogio) { if (!novo) ay = c.olha ? rumo(b, c.olha) + Math.sin(relogio * .8 + b.x) * .25 : b.yaw + Math.sin(relogio * .9 + b.x) * .5; abaixa = b.guarda - relogio > 2.5; if (novo && s.certo && !modoB()) b.guarda = 0; }
+      else { if (!b.rota) { const o = objetivo(b); c.obj = o; b.rota = M.caminho(b.x, b.z, o.x, o.z); }
+        if (segue()) { corre = !novo && b.rota.length > 9 || !!c.obj?.corre; if (!novo || corre) ay = Math.atan2(-wx, -wz); if (novo && modoB() && longe(s, b) < 14 && !corre) { wx *= .75; wz *= .75; } if (c.obj?.caca && longe(b, c.obj) < 2) { c.sabe = null; b.rota = null; } }
+        else { const o = c.obj; b.rota = null; if (o?.fica) { b.guarda = relogio + o.fica; c.olha = o.olha ? quina(b, o.olha) || o.olha : null; } } }
+    }
+    const w = principal(b) ?? b.kit[0]; if (!novo || c.foge) { if (b.w !== w && !b.rec && b.mun[b.w] >= ARMAS[b.w].pente * .5 && (!s || relogio - s.t > 2)) trocaBot(b, w); }
+    if (b.mun[b.w] < ARMAS[b.w].pente * (novo ? .3 : .75)) recarrega(b);
+  }
+  if (c.foge) { if (!b.rota) b.rota = M.caminho(b.x, b.z, c.foge.x, c.foge.z); if (!segue()) { abaixa = true; if (!e && b.mun[b.w] < ARMAS[b.w].pente) recarrega(b); } if (relogio > c.foge.ate && !b.rec) { c.foge = null; b.rota = null; } }
+  if (c.joga) { const j = c.joga; ay = j.yaw; ap = j.pit; giro = N.giro; wx *= .3; wz *= .3; if (Math.abs(volta2(ay - b.yaw)) < .07 && Math.abs(ap - b.pit) < .07 && jogaPip(b, j.k)) { if (j.k) c.vira = { ate: relogio + 1.5, yaw: b.yaw + 2.4 }; c.joga = null; b.rota = null; } else if (relogio > j.ate) c.joga = null; }
+  else if (c.vira && relogio < c.vira.ate) { if (!e) { ay = c.vira.yaw; wx = wz = 0; corre = false; } } // de costas para a própria bang
+  if (relogio > (b.confere || 0)) { b.confere = relogio + 1; if ((wx || wz) && !e && longe(b, { x: b.cx || 0, z: b.cz || 0 }) < .4) { b.rota = null; c.foge = null; } b.cx = b.x; b.cz = b.z; }
+  b.yaw += lim(volta2(ay - b.yaw), -dt * giro, dt * giro); b.pit += (ap - b.pit) * Math.min(1, dt * 9); if (parada()) wx = wz = 0;
+  b.corre = corre && !abaixa && Math.abs(volta2(ay - b.yaw)) < .5 && !!(wx || wz); b.agacha = abaixa && b.chao; mover(b, wx * N.passo, wz * N.passo, false, dt);
+}
+const doTime2 = b => modoB() ? doTime(b.time).filter(e => e !== b && !e.morto) : [];
+function compraInsano(b) { // guarda o milho quando não dá para se armar direito; na primeira rodada usa o que tem
+  const ini = pl.n === 1 || pl.n === VIRA + 1, ult = pl.n === VIRA || Math.max(...pl.p) >= METAB - 1, tem = principal(b) !== undefined, m = b.milho;
+  if (ini) { if (Math.random() < .5) compra(b, 6); else { compra(b, 9); compra(b, 5); compra(b, 9); } return; }
+  if (!tem) { const l = m >= 44 && Math.random() < .25 ? 4 : m >= 34 ? 2 : m >= 25 && Math.random() < .5 ? 1 : ult || m >= 22 ? 0 : -1; if (l < 0) return; compra(b, l); }
+  compra(b, 6); if (!ataca(b) && ordemBot(b) % 2 === 0) compra(b, 7); compra(b, 9); compra(b, 8); if (b.milho > 30) compra(b, 9);
+}
+
 // ---------- kits e dutos ----------
 const gKit = new Pecas().add(caixa(.55, .42, .3), '#fff6e2').add(caixa(.12, .3, .34, .02), '#ff4d4d').add(caixa(.3, .12, .34, .02), '#ff4d4d').add(tubo(.03, .24), '#4a4468', 0, .25, 0, 0, 0, PI / 2).geo();
 let kits = [];
@@ -334,7 +463,7 @@ let mapa = -1, voto = null; const grupos = [], minis = [];
 const vence = (a, b) => a.v !== b.v ? a.v > b.v : a.t !== b.t ? a.t < b.t : a.q < b.q;
 // partida em que estou; todas as partidas de um mesmo link passam pela mesma sala de rede
 let partida = null, conf = { n: 0, nivel: 0, v: 0, t: 0, q: EU };
-const lerConf = c => Array.isArray(c) ? { n: nu(c[0], 0, MAXBOTS) | 0, nivel: nu(c[1], 0, 2) | 0, v: nu(c[2], 0, 1e6), t: nu(c[3], 0, 1e14), q: String(c[4]).slice(0, 12) } : null;
+const lerConf = c => Array.isArray(c) ? { n: nu(c[0], 0, MAXBOTS) | 0, nivel: nu(c[1], 0, NIVEIS.length - 1) | 0, v: nu(c[2], 0, 1e6), t: nu(c[3], 0, 1e14), q: String(c[4]).slice(0, 12) } : null;
 const lerPartida = g => Array.isArray(g) && typeof g[0] === 'string' && g[0] ? { id: g[0].slice(0, 12), nome: String(g[1] || 'Partida').slice(0, 30), modo: g[2] === 1 ? 1 : 0 } : null;
 const melhor = (id, k) => { let m = null; for (const p of pares.values()) if (p.g?.id === id && p[k] && (!m || vence(p[k], m))) m = p[k]; return m; };
 function partidas() { const l = new Map(); for (const p of pares.values()) if (p.g) { let x = l.get(p.g.id); if (!x) l.set(p.g.id, x = { ...p.g, gente: [], voto: melhor(p.g.id, 'voto'), conf: melhor(p.g.id, 'conf') }); x.gente.push(p.nome); } return [...l.values()].sort((a, b) => b.gente.length - a.gente.length || (a.id < b.id ? -1 : 1)); }
@@ -573,6 +702,7 @@ function vende(e, i) {
 }
 const usaItem = i => vendendo ? vende(eu, i) : compra(eu, i);
 function botCompra(b) {
+  if (nivelDe(b).insano) return compraInsano(b);
   if (principal(b) === undefined) { const l = [2, 2, 0, 1, 4, 3].filter(i => LOJA[i].p <= b.milho), caras = l.filter(i => LOJA[i].p >= 24), q = caras.length ? caras : l; if (q.length && (caras.length || pl.n === 1 || pl.n === VIRA + 1 || Math.random() < .6)) compra(b, q[Math.floor(rnd(0, q.length))]); }
   if (Math.random() < .8) compra(b, 6); if (!ataca(b) && Math.random() < .5) compra(b, 7); if (principal(b) === undefined && Math.random() < .3) compra(b, 5);
 }
@@ -904,7 +1034,7 @@ function pLista() {
 function pPausa() { if (!partida) return; $('pnome').textContent = partida.nome; $('trocar').hidden = modoB(); $('trocatime').hidden = !modoB(); if (modoB() && eu) $('trocatime').textContent = timeProx >= 0 ? 'Na próxima rodada: ' + TIMES[timeProx].n : 'Mudar para o ' + TIMES[1 - eu.time].n; $('trocamapa').textContent = 'Mapa: ' + M.atual.nome; $('pbots').textContent = plural(conf.n, 'bot', 'bots'); $('pmenos').disabled = !conf.n; $('pmais').disabled = conf.n >= MAXBOTS; $('nivel').textContent = 'Bots: ' + NIVEIS[conf.nivel].n; $('nivel').disabled = !conf.n; }
 const pMapa = pPausa;
 function mudaConf(n, nivel) { if (!partida) return; conf = { n: lim(n, 0, MAXBOTS), nivel, v: conf.v + 1, t: Date.now(), q: EU }; ajustaBots(); pPausa(); }
-$('pmenos').onclick = () => mudaConf(conf.n - 1, conf.nivel); $('pmais').onclick = () => mudaConf(conf.n + 1, conf.nivel); $('nivel').onclick = () => mudaConf(conf.n, (conf.nivel + 1) % 3);
+$('pmenos').onclick = () => mudaConf(conf.n - 1, conf.nivel); $('pmais').onclick = () => mudaConf(conf.n + 1, conf.nivel); $('nivel').onclick = () => mudaConf(conf.n, (conf.nivel + 1) % NIVEIS.length);
 $('trocatime').onclick = () => { timeProx = timeProx >= 0 ? -1 : 1 - eu.time; pPausa(); };
 $('trocamapa').onclick = () => { if (!voto) return; mudaMapa({ m: (voto.m + 1) % M.MAPAS.length, v: voto.v + 1, t: Date.now(), q: EU }); };
 function mostraRede() {
