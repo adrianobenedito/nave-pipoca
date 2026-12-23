@@ -3,7 +3,7 @@ import * as T from './vendor/three.module.min.js';
 import { Pecas, caixaLeve as caixa, bola, tubo, rosca, matVert } from './arte.js';
 const PI = Math.PI, AREIA = ['#eccb93', '#e4c085'];
 export const DESERTO = {
-  nome: 'Oásis da Feira', W: 42, H: 26, parede: 4.2, ceu: '#f7b98a', luz: '#ffd3a1', bases: [[1, 7, 4, 6], [34, 6, 6, 7]], sitio: { x: 49, z: 26.6, r: 4.6 }, corredores: [], corredor: '', dutos: [], casa: '#5a3b3a',
+  nome: 'Oásis da Feira', W: 42, H: 26, parede: 4.2, ceu: '#f7b98a', luz: '#ffd3a1', bases: [[1, 7, 4, 6], [34, 9, 6, 4]], sitios: [{ n: 'Palmeiral', no: 'no Palmeiral', x: 49, z: 26.6, r: 4.6 }, { n: 'Ruínas', no: 'nas Ruínas', x: 45, z: 47, r: 4.2 }], corredores: [], corredor: '', dutos: [], casa: '#5a3b3a',
   salas: [ // x, y, largura, altura em células de 2 m
     { n: 'Praça do Poço', r: [13, 6, 8, 6], cor: '#f2b04c', chao: ['#dcae7c', '#d2a270'], parede: '#f3cf97' },
     { n: 'Feira', r: [6, 3, 4, 9], cor: '#e8634f', chao: AREIA, parede: '#f0b98a' },
