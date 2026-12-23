@@ -298,7 +298,7 @@ export const ARMAS = [
   { nome: 'Sniper', dano: 90, cad: 1.35, pente: 5, rec: 2.3, esp: .06, luneta: true, som: 'sniper', cor: '#6fd0ff', cabeca: 2, mata: 'vital', recuo: 1.8, fala: 'PEI!', decai: .95, boca: -.98, luz: .24, mao: [0, -.045, -.34], maoD: .1, braco: .24, vz: -.7, capsula: true, nota: [5, 1, 5] },
   { nome: 'Faca', dano: 55, cad: .42, pente: Infinity, rec: 0, esp: 0, faca: true, som: 'faca', cor: '#a9bcff', cabeca: 1, recuo: 0, fala: 'ZÁS!', decai: 2.45, boca: -.3, luz: .2, mao: [-.3, -.1, .1], maoD: .05, braco: .38, vz: -.55, nota: [4, 3, 0] },
   { nome: 'Submetralhadora', dano: 8, cad: .064, pente: 35, rec: 1.4, auto: true, esp: .036, som: 'sub', cor: '#ff7ac8', cabeca: 1.4, recuo: .2, fala: 'TRRRÁ!', decai: 12, boca: -.44, luz: .16, mao: [0, -.05, -.25], maoD: .065, braco: .28, vz: -.62, capsula: true, alc: d => 1.2 - d / 34, min: .45, nota: [1, 5, 2] },
-  { nome: 'Revólver', dano: 48, cad: .52, pente: 6, rec: 1.9, esp: .006, som: 'revolver', cor: '#ffb03a', cabeca: 2.1, recuo: 1.1, fala: 'BANG!', decai: 3, boca: -.42, luz: .22, mao: [-.045, -.07, -.01], maoD: .01, braco: .36, vz: -.64, nota: [4, 2, 4] }
+  { nome: 'Revólver', dano: 48, cad: .52, pente: 6, rec: 1.9, esp: .006, som: 'revolver', cor: '#ffb03a', cabeca: 2.1, mata: 'cab', recuo: 1.1, fala: 'BANG!', decai: 3, boca: -.42, luz: .22, mao: [-.045, -.07, -.01], maoD: .01, braco: .36, vz: -.64, nota: [4, 2, 4] }
 ];
 const ACO = '#5a6078/10', ESC = '#2f3240/11', CANO = '#363a4b/10', CLARO = '#a3aac0/10', MAD = '#b5672f/12', MAD2 = '#8a4b24/12', OLIVA = '#74834a/14', LATAO = '#e8b53a/15', ZIG = '#343746/13', CORDAO = '#c4593a/17', DAMASCO = '#b9c4dc/16', FUNDO_ARMA = '#15121f';
 function estrela(cor, r) { // clarão de gibi na boca do cano

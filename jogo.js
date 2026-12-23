@@ -6,7 +6,7 @@ import * as Hud from './hud.js';
 import { SemRede, SalaClaude, SalaMista } from './rede.js';
 
 const $ = i => document.getElementById(i), PI = Math.PI, rnd = (a, b) => a + Math.random() * (b - a), lim = (v, a, b) => Math.max(a, Math.min(b, v));
-const TESTE = location.hash === '#teste', META = 15, VOLTA = 3.2, MAXBOTS = 7, VERSAO = 11, RAIO = .4, ALT = 1.5, OLHO = 1.32, VEL = 6.8, LX = 47 * M.C, LZ = 30 * M.C; // LX, LZ: maior mapa que a rede aceita, em metros
+const TESTE = location.hash === '#teste', META = 15, VOLTA = 3.2, MAXBOTS = 7, VERSAO = 12, RAIO = .4, ALT = 1.5, OLHO = 1.32, VEL = 6.8, LX = 47 * M.C, LZ = 30 * M.C; // LX, LZ: maior mapa que a rede aceita, em metros
 const EU = Math.random().toString(36).slice(2, 9).padEnd(7, '0');
 const NOMES = ['Parafuso', 'Dona Fusível', 'Capitão Miojo', 'Tia Marte', 'Robô Zé', 'Pão de Queijo', 'Pixelino', 'Seu Cometa'];
 const guarda = (k, v) => { try { if (v === undefined) return localStorage.getItem('nave.' + k); localStorage.setItem('nave.' + k, v); } catch (e) { return null; } };
@@ -202,7 +202,7 @@ function recarrega(e) { if (e.rec || e.mun[e.w] >= ARMAS[e.w].pente || e.morto) 
 function marcaAcerto(t, dano, quem, cab) { if (t === quem || t.morto) return; fala(String(Math.min(dano, 100)), t.x + rnd(-.3, .3), t.y + 1.75, t.z + rnd(-.3, .3), cab ? '#ff7a3c' : '#fff', cab ? .55 : .38, .6); Som.toca(cab ? 'cabeca' : 'acerto', .8); marcaX = .18; Hud.acerto(false); }
 function marcaDor(q, e, dano) { Som.toca('ai'); dorT = 1; if (q && q !== e) marcaDano(q, dano); }
 function vistoDeFora(t, dano, quem, cab) { const q = ents.get(quem); if (!olhado || !t || dano <= 0 || amigos(t, q)) return; if (q === olhado) marcaAcerto(t, dano, q, cab); if (t === olhado && !t.meu) marcaDor(q, t, dano); } // acertos entre outros jogadores
-// Fuzil na cabeça e sniper na cabeça ou no tronco matam de uma vez, de qualquer distância e mesmo com avental. Robô só tem essa força no nível insano.
+// Fuzil e revólver na cabeça e sniper na cabeça ou no tronco matam de uma vez, de qualquer distância e mesmo com avental. Robô só tem essa força no nível insano.
 const FATAL = 200, deUma = (e, a, h) => (a.mata === 'cab' ? h.cab : a.mata === 'vital' && h.vital) && (!e.bot || !!nivelDe(e).insano);
 function acerta(t, dano, quem, w, cab, quando = performance.now()) {
   if (parada() || amigos(t, quem)) return; dano = Math.round(dano); if (dano <= 0) return;
@@ -677,7 +677,7 @@ function bombaTick(dt) {
 // A moeda é o milho. Cada dono cuida do milho dos seus bonecos; quem cai perde o que comprou.
 const MILHO_INI = 14, MILHO_MAX = 90, AVENTAL = 50;
 const LOJA = [
-  { w: 6, p: 12 }, { w: 2, p: 15 }, { w: 1, p: 24, nota: 'Um tiro na cabeça mata' }, { w: 3, p: 30 }, { w: 4, p: 34, nota: 'Um tiro no tronco ou na cabeça mata' }, { w: 7, p: 10, nota: 'Mata na cabeça sem avental' },
+  { w: 6, p: 12 }, { w: 2, p: 15 }, { w: 1, p: 24, nota: 'Um tiro na cabeça mata' }, { w: 3, p: 30 }, { w: 4, p: 34, nota: 'Um tiro no tronco ou na cabeça mata' }, { w: 7, p: 10, nota: 'Um tiro na cabeça mata' },
   { x: 'avental', n: 'Avental acolchoado', p: 10, nota: 'Segura metade do dano' }, { x: 'luva', n: 'Luva térmica', p: 6, nota: 'Desarma em ' + T_LUVA + ' s' },
   { g: 0, n: PIPS[0].n, p: 6, nota: 'Smoke: joga com Q' }, { g: 1, n: PIPS[1].n, p: 4, nota: 'Bang: joga com F' }
 ];
