@@ -7,7 +7,7 @@ import * as Mira from './mira.js';
 import { SemRede, SalaClaude, SalaMista } from './rede.js';
 
 const $ = i => document.getElementById(i), PI = Math.PI, rnd = (a, b) => a + Math.random() * (b - a), lim = (v, a, b) => Math.max(a, Math.min(b, v));
-const TESTE = location.hash === '#teste', META = 15, VOLTA = 3.2, MAXBOTS = 7, VERSAO = 12, RAIO = .4, ALT = 1.5, OLHO = 1.32, VEL = 6.8, LX = 47 * M.C, LZ = 30 * M.C; // LX, LZ: maior mapa que a rede aceita, em metros
+const TESTE = location.hash === '#teste', META = 15, VOLTA = 3.2, MAXBOTS = 7, VERSAO = 13, RAIO = .4, ALT = 1.5, OLHO = 1.32, VEL = 6.8, LX = 47 * M.C, LZ = 30 * M.C; // LX, LZ: maior mapa que a rede aceita, em metros
 const EU = Math.random().toString(36).slice(2, 9).padEnd(7, '0');
 const NOMES = ['Parafuso', 'Dona Fusível', 'Capitão Miojo', 'Tia Marte', 'Robô Zé', 'Pão de Queijo', 'Pixelino', 'Seu Cometa'];
 const guarda = (k, v) => { try { if (v === undefined) return localStorage.getItem('nave.' + k); localStorage.setItem('nave.' + k, v); } catch (e) { return null; } };
