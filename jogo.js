@@ -2,6 +2,7 @@ import * as T from './vendor/three.module.min.js';
 import * as M from './mapa.js';
 import { nevoa, pinceladas, Boneco, ARMAS, CORES, CABELOS, PELES, TINTA, fazArma, animaArma, esqueceFormas, Pecas, bola, caixa, tubo, toon, matVert, matContorno, suavizar } from './arte.js';
 import * as Som from './som.js';
+import * as Hud from './hud.js';
 import { SemRede, SalaClaude, SalaMista } from './rede.js';
 
 const $ = i => document.getElementById(i), PI = Math.PI, rnd = (a, b) => a + Math.random() * (b - a), lim = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -189,7 +190,7 @@ function atira(e, erro = 0) {
   return true;
 }
 function recarrega(e) { if (e.rec || e.mun[e.w] >= ARMAS[e.w].pente || e.morto) return; e.rec = relogio + ARMAS[e.w].rec; if (e === eu) Som.toca('recarga'); }
-function marcaAcerto(t, dano, quem, cab) { if (t === quem || t.morto) return; fala(String(dano), t.x + rnd(-.3, .3), t.y + 1.75, t.z + rnd(-.3, .3), cab ? '#ff7a3c' : '#fff', cab ? .55 : .38, .6); Som.toca(cab ? 'cabeca' : 'acerto', .8); marcaX = .18; }
+function marcaAcerto(t, dano, quem, cab) { if (t === quem || t.morto) return; fala(String(dano), t.x + rnd(-.3, .3), t.y + 1.75, t.z + rnd(-.3, .3), cab ? '#ff7a3c' : '#fff', cab ? .55 : .38, .6); Som.toca(cab ? 'cabeca' : 'acerto', .8); marcaX = .18; Hud.acerto(false); }
 function marcaDor(q, e, dano) { Som.toca('ai'); dorT = 1; if (q && q !== e) marcaDano(q, dano); }
 function vistoDeFora(t, dano, quem, cab) { const q = ents.get(quem); if (!olhado || !t || dano <= 0 || amigos(t, q)) return; if (q === olhado) marcaAcerto(t, dano, q, cab); if (t === olhado && !t.meu) marcaDor(q, t, dano); } // acertos entre outros jogadores
 function acerta(t, dano, quem, w, cab, quando = performance.now()) {
@@ -233,10 +234,10 @@ function fere(e, dano, quem, w, cab, bomba, quando = performance.now()) {
 }
 function morre(e, quem, w, cab) {
   const q = ents.get(quem); w = nu(w, 0, ARMAS.length - 1) | 0; e.morto = relogio || .001; e.danca = false; e.estourou = false; somEm('estouro', e.x, e.z);
-  if (q && q.meu && q !== e) { q.k++; if (modoB()) ganha(q, w === 5 ? 6 : 3); if (q === eu) { Som.toca('mata'); aviso(cab ? 'Na cabeça!' : ['Estourou!', 'Pipocou!', 'Tchauzinho!', 'Foi pro espaço!'][Math.floor(rnd(0, 4))], e.nome, 1.4); } }
-  if (q && q === olhado && q !== e) { Som.toca('mata'); aviso(q.nome + (cab ? ' acertou na cabeça!' : ' estourou!'), e.nome, 1.4); }
-  if (e === eu) aviso('Você estourou', q && q !== e ? 'Culpa de ' + q.nome : quem === '' ? 'Foi a bomba' : 'Culpa sua mesmo', VOLTA);
-  const f = document.createElement('div'); f.textContent = q && q !== e ? `${q.nome} estourou ${e.nome}${cab ? ' na cabeça' : ''} (${ARMAS[w].nome})` : quem === '' ? `${e.nome} foi pego pela bomba` : `${e.nome} se estourou`; $('feed').append(f); while ($('feed').children.length > 5) $('feed').firstChild.remove(); setTimeout(() => f.remove(), 5000);
+  if (q && q.meu && q !== e) { q.k++; if (modoB()) ganha(q, w === 5 ? 6 : 3); if (q === eu) { Som.toca('mata'); aviso(cab ? 'Na cabeça!' : ['Estourou!', 'Pipocou!', 'Tchauzinho!', 'Foi pro espaço!'][Math.floor(rnd(0, 4))], e.nome, 1.4, 'kill'); Hud.acerto(true); } }
+  if (q && q === olhado && q !== e) { Som.toca('mata'); aviso(q.nome + (cab ? ' acertou na cabeça!' : ' estourou!'), e.nome, 1.4, 'kill'); }
+  if (e === eu) aviso('Você estourou', q && q !== e ? 'Culpa de ' + q.nome : quem === '' ? 'Foi a bomba' : 'Culpa sua mesmo', modoB() ? 1.8 : VOLTA, 'caiu');
+  Hud.morte({ q: quem === '' ? undefined : q || e, e, w, cab, eu, cor: corDe });
 }
 function explode(x, y, z) { nuvem(x, y, z, 24, ['#ffd23f', '#ff7a3c', '#ff4d4d', '#fff3c0'], 7, .24, .5, 2); nuvem(x, y + .3, z, 14, ['#6d6790', '#8f8aa8', '#4a4468'], 2.4, .32, 1.1, -1.5); fala('CABUM!', x, y + .7, z, '#ff9d3c', 1.05, .8); somEm('explosao', x, z, 1.2); }
 function granadaTick(dt) {
@@ -814,10 +815,10 @@ function brilhaBomba() {
 const vM = new T.Vector3();
 function prende(m, x, y, z) { // ponto do mundo na tela, preso na borda se estiver fora da vista
   vM.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); const tras = vM.z > 0; vM.applyMatrix4(cam.projectionMatrix); let px = vM.x, py = vM.y; if (tras) { px = -px; py = -1; const k = Math.max(Math.abs(px), 1e-3); if (k < .9) px = Math.sign(px || 1) * .95; }
-  const X = lim((px + 1) / 2 * innerWidth, 70, innerWidth - 70), Y = lim((1 - py) / 2 * innerHeight, 130, innerHeight - (X > innerWidth - 330 ? 280 : 170)); m.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px) translate(-50%,-100%)`;
+  const X = lim((px + 1) / 2 * innerWidth, 70, innerWidth - 70), u = lim(8 + innerHeight * .011, 12, 28), Y = lim((1 - py) / 2 * innerHeight, u * 9, innerHeight - u * (X > innerWidth - u * 20 ? 19 : 11)); m.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px) translate(-50%,-100%)`;
 }
 function marcaTela() {
-  const m = $('alvo'), v = visto(); let x, z, y, t = '', c = ''; $('comigo').hidden = !(modoB() && pl && pl.f < 2 && pl.s === 0 && !eu.morto && pl.d === eu.id);
+  const m = $('alvo'), v = visto(); let x, z, y, t = '', c = ''; mostra('comigo', modoB() && pl && pl.f < 2 && pl.s === 0 && !eu.morto && pl.d === eu.id);
   if (modoB() && pl && pl.f === 1 && !fim) {
     if (pl.s === 2) { x = pl.x; z = pl.z; y = 2.4; t = String(Math.ceil(pl.t)); c = pl.t < 10 ? 'pavio fim' : 'pavio'; }
     else if (ataca(eu) && pl.s === 1) { x = pl.x; z = pl.z; y = 1.5; t = 'Pegue a bomba'; }
@@ -837,12 +838,12 @@ function mostraBomba() {
   panela.visible = true; panela.position.set(x, y + (pl.s === 1 ? .1 + Math.sin(relogio * 3) * .06 : 0), z); panela.rotation.y = pl.s === 2 || pl.s === 3 ? 0 : r; panela.scale.setScalar(k * (pl.s === 2 ? 1 + Math.max(0, bipEm - relogio) * .06 : 1)); luzP.visible = pl.s !== 3 && (pl.s !== 2 || bipEm - relogio > .05);
 }
 function hudBomba() {
-  const on = modoB() && !!pl; $('bomba').hidden = !on; $('prog').hidden = true; if (!on) return; const t = Math.max(0, Math.ceil(pl.t)), at = ataca(eu);
-  [0, 1].forEach(i => { poeTx('bp' + i, pl.p[i]); poeTx('bv' + i, plural(vivosDo(i).length, 'vivo', 'vivos')); }); poeTx('btempo', pl.f === 1 && pl.s === 2 ? t + ' s' : Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')); $('btempo').className = pl.s === 2 && pl.f === 1 ? pl.t < 10 ? 'pavio fim' : 'pavio' : '';
-  const q = pl.pq ? ents.get(pl.pq) : null, d = ents.get(pl.d);
+  const on = modoB() && !!pl; mostra('bomba', on); const q = on && pl.pq ? ents.get(pl.pq) : null, faz = !!q && (q === eu || amigos(q, eu)) && pl.pg > 0; mostra('prog', faz); if (!on) return; const t = Math.max(0, Math.ceil(pl.t)), at = ataca(eu);
+  [0, 1].forEach(i => { poeTx('bp' + i, pl.p[i]); Hud.times(i, doTime(i), eu); }); poeTx('btempo', pl.f === 1 && pl.s === 2 ? t + ' s' : Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')); muda('btc', pl.s === 2 && pl.f === 1 ? pl.t < 10 ? 'pavio fim' : 'pavio' : '', c => { $('btempo').className = c; });
+  const d = ents.get(pl.d);
   poeTx('bsit', eu.morto && pl.f < 3 ? 'Você volta na próxima rodada' : pl.f !== 1 ? (at ? 'Seu time planta' : 'Seu time defende') : pl.s === 2 ? (at ? 'Proteja a bomba ' : 'Desarme a bomba ') + LUGAR[sitioPerto(pl)].no : !at ? 'Defenda o Sol e a Lua' : pl.s === 1 ? 'A bomba está no chão' : pl.d === eu.id ? 'Você está com a bomba' : d ? d.nome + ' está com a bomba' : '');
-  if (podeUsar(eu)) { dica.hidden = false; dica.textContent = pl.s === 0 ? 'Segure E para plantar a bomba' : 'Segure E para desarmar'; }
-  if (q && (q === eu || amigos(q, eu)) && pl.pg > 0) { $('prog').hidden = false; $('prog').firstElementChild.style.width = pl.pg * 100 + '%'; }
+  if (podeUsar(eu)) dica = pl.s === 0 ? 'Segure [E] para plantar a bomba' : 'Segure [E] para desarmar';
+  if (faz) $('prog').firstElementChild.style.transform = `scaleX(${pl.pg})`;
 }
 
 // ---------- arma na mão ----------
@@ -906,7 +907,7 @@ addEventListener('keyup', e => { tecla[e.code] = false; if (e.code === 'Tab' && 
 addEventListener('blur', () => { if (!fim) $('tabela').hidden = true; });
 
 // ---------- interface ----------
-function aviso(t, s, dur) { const a = $('aviso'); a.textContent = t; if (s) { const m = document.createElement('small'); m.textContent = s; a.append(m); } avisoAte = relogio + dur; }
+function aviso(t, s, dur, tipo) { Hud.aviso(t, s, tipo); avisoAte = relogio + dur; }
 const bolinha = c => { const s = document.createElement('span'); s.className = 'cor'; s.style.background = CORES[c]; return s; }, el = (t, x) => { const e = document.createElement(t); e.textContent = x; return e; };
 const itensLoja = LOJA.map((l, i) => { const b = document.createElement('button'), c = document.createElement('canvas'), t = document.createElement('span'); b.type = 'button'; b.onclick = () => usaItem(i); c.width = 160; c.height = 75; t.append(el('b', l.n || ARMAS[l.w].nome), el('small', '')); b.append(el('kbd', (i + 1) % 10), c, t, el('em', l.p)); $('itens').append(b); return b; });
 function cedula() { // os mapas e os votos de cada um
@@ -954,25 +955,26 @@ function setasTick(dt) {
   }
 }
 let hudEm = 0;
-const escritos = new Map(), muda = (k, v, f) => { if (escritos.get(k) === v) return; escritos.set(k, v); f(v); }, poeTx = (id, t) => muda(id, String(t), v => { $(id).textContent = v; }); // página: só mexe no que mudou
-const dica = { hidden: true, textContent: '' }; let miniEm = 0, tabEm = 0;
+const { muda, poeTx, mostra } = Hud;
+let dica = '', miniEm = 0, tabEm = 0;
 function hud(dt) {
   const v = visto(), a = ARMAS[v.w], at = performance.now(); marcaX -= dt; dorT = Math.max(0, dorT - dt * 2.5); fade = Math.max(0, fade - dt * 3);
-  $('x').style.opacity = marcaX > 0 ? 1 : 0; $('dor').style.opacity = Math.max(dorT * .8, v.hp < 30 && !v.morto ? .35 + Math.sin(relogio * 6) * .15 : 0); $('fade').style.opacity = fade; const lun = !!(mirando(v) && a.luneta && !terceira && !v.rec); $('luneta').hidden = !lun; $('mira').hidden = terceira || lun; muda('mira', (4 + (a.faca || a.proj ? 0 : Math.tan(abertura(v)) * innerHeight / 2 / Math.tan(cam.fov * PI / 360)) + coice * 5).toFixed(1), t => $('mira').style.setProperty('--a', t + 'px'));
+  $('dor').style.opacity = Math.max(dorT * .8, v.hp < 30 && !v.morto ? .35 + Math.sin(relogio * 6) * .15 : 0); $('fade').style.opacity = fade; const lun = !!(mirando(v) && a.luneta && !terceira && !v.rec); $('luneta').hidden = !lun; $('mira').hidden = terceira || lun; muda('mira', (4 + (a.faca || a.proj ? 0 : Math.tan(abertura(v)) * innerHeight / 2 / Math.tan(cam.fov * PI / 360)) + coice * 5).toFixed(1), t => $('mira').style.setProperty('--a', t + 'px'));
   $('clarao').style.opacity = v.morto ? 0 : cegueira(v) * (cfg.suave ? .96 : 1); let fu = 0; for (const f of fumacas.values()) fu = Math.max(fu, lim((R_FUM * grauF(f) + .55 - Math.hypot(cam.position.x - f.x, cam.position.y - f.y, cam.position.z - f.z)) / .5, 0, 1)); $('nafumaca').style.opacity = fu * .97;
   setasTick(dt);
-  if (relogio > avisoAte && $('aviso').firstChild) $('aviso').textContent = '';
+  if (relogio > avisoAte && $('aviso').firstChild) Hud.aviso('');
   if (at >= miniEm) { miniEm = at + 30; pintaMapa($('mini').firstElementChild, minis[mapa][0]); if (!$('grande').hidden) pintaMapa($('grande').firstElementChild, minis[mapa][1]); }
   if (at < hudEm) return; hudEm = at + 90;
-  poeTx('hp', Math.ceil(v.hp)); $('barra').firstElementChild.style.width = v.hp + '%'; $('barra').firstElementChild.style.background = v.hp > 55 ? '#3ecb7a' : v.hp > 28 ? '#ffb52e' : '#ff4d4d';
-  poeTx('an', a.nome); muda('mun', [v.w, v.rec ? 'r' : v.mun[v.w]].join(), () => { const sm = document.createElement('small'); sm.textContent = ' / ' + a.pente; $('mun').replaceChildren(v.rec ? 'recarregando' : a.faca ? '∞' : String(v.mun[v.w]), v.rec || a.faca ? '' : sm); $('mun').style.fontSize = v.rec ? '24px' : ''; });
-  muda('slots', v.kit.join() + '/' + v.w, () => $('slots').replaceChildren(...v.kit.map((w, i) => { const s = el('i', i + 1); s.style.setProperty('--c', ARMAS[w].cor); if (w === v.w) s.className = 'on'; return s; })));
-  $('pips').hidden = !(v.pip[0] || v.pip[1]); $('pip0').hidden = !v.pip[0]; $('pip1').hidden = !v.pip[1]; muda('pips', v.pip.join(), () => { $('pip0').lastChild.textContent = ' Smoke ' + v.pip[0]; $('pip1').lastChild.textContent = ' Bang ' + v.pip[1]; });
-  poeTx('sala', M.salaEm(v.x, v.z)); dica.hidden = !(dutoPerto(eu) >= 0 && relogio > eu.duto && !eu.morto); dica.textContent = 'E para entrar no duto'; hudBomba(); $('milho').hidden = !modoB(); if (modoB()) { poeTx('gmilho', v.milho); $('avental').hidden = !(v.avental > 0); poeTx('avental', 'Avental ' + Math.ceil(v.avental)); $('luva').hidden = !v.luva; if (!loja && podeComprar(eu)) { dica.hidden = false; dica.textContent = 'B para abrir a loja'; } }
-  const troca = paraTrocar(); if (troca) { dica.hidden = false; dica.textContent = (noLugar(eu, troca.w) === undefined ? 'E para pegar: ' : 'E para trocar por: ') + ARMAS[troca.w].nome; }
-  if (olhado) { dica.hidden = false; dica.textContent = 'Você está vendo ' + olhado.nome + (olhado.usa && pl ? pl.s === 0 ? ', plantando a bomba' : ', desarmando a bomba' : '') + (assistiveis().length > 1 ? '. Clique para trocar' : ''); }
-  const lp = placar(), i = lp.indexOf(eu), vis = lp.slice(0, 4); if (i > 3) vis[3] = eu; muda('rank', vis.map(e => [e.id, e.k, e.nome, corDe(e)]).join('/'), () => $('rank').replaceChildren(...vis.map(e => { const d = document.createElement('div'); if (e === eu) d.className = 'eu'; d.append(bolinha(corDe(e)), el('span', e.nome), el('b', e.k)); d.lastChild.className = 'num'; return d; }), el('small', 'Segure Tab: kills e mortes')));
-  $('dica').hidden = dica.hidden; if (!dica.hidden) poeTx('dica', dica.textContent); if (!$('tabela').hidden && at > tabEm) { tabEm = at + 250; tabela(); }
+  Hud.vida(v.hp, modoB() ? v.avental : 0, modoB() && v.luva); Hud.arma({ w: v.w, kit: v.kit, mun: v.mun[v.w], rec: fracRec(v), pip: v.pip });
+  poeTx('sala', M.salaEm(v.x, v.z)); mostra('milho', modoB()); if (modoB()) poeTx('gmilho', v.milho);
+  dica = dutoPerto(eu) >= 0 && relogio > eu.duto && !eu.morto ? '[E] Entrar no duto' : ''; if (modoB() && !loja && podeComprar(eu)) dica = '[B] Abrir a loja'; hudBomba();
+  const troca = paraTrocar(); if (troca) dica = (noLugar(eu, troca.w) === undefined ? '[E] Pegar: ' : '[E] Trocar por: ') + ARMAS[troca.w].nome;
+  if (olhado) dica = 'Você está vendo ' + olhado.nome + (olhado.usa && pl ? pl.s === 0 ? ', plantando a bomba' : ', desarmando a bomba' : '') + (assistiveis().length > 1 ? '. Clique para trocar' : '');
+  if (eu.morto && !modoB() && !fim) { const s = 'Você volta em ' + Math.max(1, Math.ceil(VOLTA - relogio + eu.morto)); dica = dica ? dica + '. ' + s : s; }
+  mostra('rank', !modoB()); mostra('meta', !modoB()); if (!modoB()) { // empate divide a posição
+    const lp = placar(), i = lp.indexOf(eu), vis = lp.slice(0, 4); if (i > 3) vis[3] = eu; for (const e of vis) e.pos = 1 + lp.filter(o => o.k > e.k).length; Hud.placar(vis, eu, META, corDe); poeTx('meta', 'Primeiro a ' + META + ' kills');
+  }
+  Hud.dica(dica); if (!$('tabela').hidden && at > tabEm) { tabEm = at + 250; tabela(); }
 }
 
 // ---------- menu ----------
@@ -1176,7 +1178,7 @@ function desenha() { if (window.SEM_DESENHO) return; contornoPerto(); render.cle
 async function comeca() {
   const fl = $('fonte'); if (!fl.sheet) await new Promise(r => { fl.addEventListener('load', r); fl.addEventListener('error', r); setTimeout(r, 3000); }); fl.media = 'all';
   try { await Promise.race([document.fonts.load('40px "Lilita One"', 'Áçã'), new Promise(r => setTimeout(r, 2500))]); } catch (e) { /* segue com a fonte padrão */ }
-  for (const k of [2, 1, 0]) { poeMapa(k); const c = botMapa[k].firstChild; c.getContext('2d').drawImage(minis[k][0], 0, 0, c.width, c.height); } fotos(); fotosLoja(); aquece(); esqueceFormas(); poeQuali(); tamanho(); render.shadowMap.needsUpdate = true;
+  for (const k of [2, 1, 0]) { poeMapa(k); const c = botMapa[k].firstChild; c.getContext('2d').drawImage(minis[k][0], 0, 0, c.width, c.height); } fotos(); Hud.perfis(cartas.map(c => c.cv)); fotosLoja(); aquece(); esqueceFormas(); poeQuali(); tamanho(); render.shadowMap.needsUpdate = true;
   if (TESTE) Object.assign(window, { J: { vm, desliza, M, render, auto, ajustaQuali, mao, aquece, bomba: { get soltas() { return todasSoltas(); }, jogaPip, claraoEm, destinoBot, noSitio, get plano() { return plano; }, set plano(v) { plano = v; }, fumacas, fumacaEntre, cegueira, voando, get olhado() { return olhado; }, get marcas() { return [marcaX > 0, dorT > 0, setas.size]; }, solta, pede, largaArma, compra, vende, valorVenda, LOJA, podeComprar, conduz, comecaRodada, podeUsar, ataca, poeTime, doTime }, get pl() { return pl; }, set pl(v) { pl = v; }, mudaMapa, mudaConf, partidas, get conf() { return conf; }, get partida() { return partida; }, get mapa() { return mapa; }, get voto() { return voto; }, ents, pares, cam, passo, entra, desenha, atira, fere, acerta, granadas, mira, eventos, estado, tecla, sai, cfg, set zoom(v) { zoom = v; }, get eu() { return eu; }, get rede() { return rede; }, get EU() { return EU; }, get relogio() { return relogio; }, set danca(v) { eu.danca = v; }, get fim() { return fim; }, get rodada() { return rodada; } } });
   if (!window.SEM_LACO) requestAnimationFrame(quadro);
 }
