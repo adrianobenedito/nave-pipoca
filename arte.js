@@ -1,7 +1,7 @@
 // Estilo visual: materiais toon com retícula de quadrinhos, contorno, bonecos e armas.
 import * as T from './vendor/three.module.min.js';
 import { RoundedBoxGeometry } from './vendor/RoundedBoxGeometry.js';
-import { L, METROS, pintaEstampas } from './pintura.js';
+import { L, METROS, LARGO, alto, pintaEstampas } from './pintura.js';
 
 export const TINTA = 0x1b1230;
 export const CORES = ['#ff4d4d', '#ff8c2e', '#ffd23f', '#5fd35f', '#1fb8a6', '#3f8cff', '#5566ff', '#b46bff', '#ff7ac8', '#f4f1ea', '#8a6248', '#3b3650'];
@@ -63,26 +63,28 @@ function materialMapa(piso) { // piso: { luz: textura vista de cima com sombras 
       { float k = floor(vEst.z + .5); vec2 u = vEst.xy; if (k == ${L.agua}.) u += vec2(tempo * .035, sin(tempo * .7 + u.x * 6.) * .03);
         if (pinceladas > .5) { float e = texture(estampas, vec3(u, k)).r * 2.; diffuseColor.rgb *= e < 1. ? mix(vec3(.16, .08, .26), vec3(1.), e) : vec3(1. + (e - 1.) * .75); }
         ${piso ? 'diffuseColor.rgb *= texture2D(luzPiso, vMundo.xz / tamPiso).rgb * 2.;' : 'diffuseColor.rgb *= mix(mix(vec3(.62, .55, .74), vec3(1.), smoothstep(-.05, .75, vMundo.y)), vec3(1.), smoothstep(.3, .8, vCima));'} }`)
-        .replace('#include <opaque_fragment>', `float longe = length(vViewPosition); outgoingLight = mix(outgoingLight, nevoa, clamp((longe - 14.) / 150., 0., .5));
+        .replace('#include <opaque_fragment>', `float longe = length(vViewPosition); outgoingLight = mix(outgoingLight, nevoa, .72 * (1. - exp(-max(0., longe - 7.) / 62.))); // o longe clareia e perde contraste
       #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'mapa' + (piso ? 1 : 0); return m;
 }
 export const matMapa = materialMapa(), matPiso = (luz, w, h) => materialMapa({ luz, tam: new T.Vector2(w, h) });
-const matContornoMapa = contorno(1); matContornoMapa.uniforms.tempo = tempo; matContornoMapa.vertexShader = VENTO + matContornoMapa.vertexShader.replace('vec4(position,1.)', 'vec4(vento(position),1.)');
+const matContornoMapa = contorno(1); Object.assign(matContornoMapa.uniforms, { tempo, nevoa }); // traço grosso perto, fino e desbotado longe
+matContornoMapa.vertexShader = 'varying float vLonge;\n' + VENTO + matContornoMapa.vertexShader.replace('vec4(position,1.)', 'vec4(vento(position),1.)').replace('p.xyz += n * clamp(-p.z * .0036, .007, .06) * g;', 'vLonge = length(p.xyz); p.xyz += n * clamp(-p.z * .0036, .007, .06) * mix(1.15, .3, smoothstep(4., 38., vLonge));');
+matContornoMapa.fragmentShader = 'uniform vec3 nevoa; varying float vLonge;\n' + matContornoMapa.fragmentShader.replace('vec4(cor,1.)', 'vec4(mix(cor, nevoa, .85 * (1. - exp(-max(0., vLonge - 7.) / 45.))), 1.)');
 // Camada de cada cor quando a peça não diz qual é. Para dizer: '#rrggbb/camada'.
 const CAMADA = {}; for (const [k, l] of [[L.madeira, '#d99a4e #c98440 #e3ab62 #8a5a34 #b97e50 #a86f45 #a9683f #d0574a #e8b04a #c9b06a #7a4a3a #c78f45'], [L.metal, '#4a4468 #6d6790 #8a86a6 #5b7f9c #6d7a6a #5d667c #5a6bb8 #8794d6'], [L.tijolo, '#d98a5c #c98f63 #d9694a #e0854a #c9573f'], [L.agua, '#37b6d6'], [L.rocha, '#b8653d #d58450'], [L.reboco, '#9fc9c0 #ddd0a6 #f0e4bd #cbbb8c']]) for (const c of l.split(' ')) CAMADA[c] = k;
 const MUNDO = new Set([L.pisoNave, L.pisoPedra, L.reboco, L.rocha, L.agua, L.painel, L.rodape, L.azulejo, L.tijolo]); // desenho preso ao mundo; os outros acompanham a peça
 const eA = new T.Vector3(), eB = new T.Vector3(), eC = new T.Vector3(), eN = new T.Vector3(), eS = new T.Vector3();
 function estampa(geo, k, s, pos, o, i, n) { // s: escala da peça; pos: posições já no mundo
   const g = pronta(geo), p = g.attributes.position, uv = g.attributes.uv, m = METROS[k], mundo = MUNDO.has(k), redondo = !mundo && uv && /Cylinder|Cone/.test(geo.type), q = geo.parameters || {}; if (!g.boundingBox) g.computeBoundingBox(); g.boundingBox.getSize(eS).multiply(s);
-  const vs = [eA, eB, eC], alto = k === L.painel || k === L.rodape;
+  const vs = [eA, eB, eC], inteiro = k === L.painel || k === L.rodape;
   for (let t = 0; t < n; t += 3) {
     vs.forEach((v, j) => mundo ? v.fromArray(pos, (i + t + j) * 3) : v.fromBufferAttribute(p, t + j).multiply(s)); eN.subVectors(eB, eA).cross(vP.subVectors(eC, eA)); const x = Math.abs(eN.x), y = Math.abs(eN.y), z = Math.abs(eN.z), e = y >= x && y >= z ? 1 : x > z ? 0 : 2;
     for (let j = 0; j < 3; j++) {
-      const v = vs[j]; let a = e === 0 ? v.z : v.x, b = e === 1 ? v.z : v.y, A = e === 0 ? eS.z : eS.x, B = e === 1 ? eS.z : eS.y;
+      const v = vs[j]; let a = (e === 0 ? v.z : v.x) * LARGO, b = e === 1 ? v.z * LARGO : v.y, A = (e === 0 ? eS.z : eS.x) * LARGO, B = e === 1 ? eS.z * LARGO : eS.y;
       if (redondo && e !== 1) { a = uv.getX(t + j) * Math.max(1, Math.round(6.283 * Math.max(q.radiusBottom || q.radius || 0, q.radiusTop || 0) * s.x / m)) * m; if (k === L.madeira) { const c = a; a = b; b = c; } } else if (!mundo && B > A * 1.05) { const c = a; a = b; b = c; }
-      const w = (i + t + j) * 3; o[w] = a / m; o[w + 1] = alto ? p.getY(t + j) / q.height + .5 : b / m; o[w + 2] = k;
+      const w = (i + t + j) * 3; o[w] = a / m; o[w + 1] = inteiro ? p.getY(t + j) / q.height + .5 : b / m; o[w + 2] = k;
     }
   }
 }
@@ -123,15 +125,21 @@ function monta(o) {
   }
   const g = new T.BufferGeometry(); for (const k of ks) g.setAttribute(k, new T.BufferAttribute(o[k].slice(0, u * 3), 3)); g.setIndex(new T.BufferAttribute(u < 65536 ? new Uint16Array(ix) : ix, 1)); return g;
 }
+// Roda, cano deitado e escotilha continuam redondos quando o mapa cresce na horizontal.
+function desentorta(g, m) {
+  const e = m.elements, k = /Torus|Ring/.test(g.type) ? 8 : /Cylinder/.test(g.type) ? 4 : 0; if (!k || Math.abs(e[k + 1]) > .5 * Math.hypot(e[k], e[k + 1], e[k + 2])) return;
+  const i = Math.abs(e[k]) > Math.abs(e[k + 2]) ? 2 : 0; e[i] /= LARGO; e[i + 4] /= LARGO; e[i + 8] /= LARGO;
+}
 // Junta várias peças coloridas numa malha só.
 export class Pecas {
   constructor() { this.l = []; }
   add(geo, cor, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) { this.l.push([geo, cor, x, y, z, rx, ry, rz, sx, sy, sz]); return this; }
-  geo(l = this.l, mapa = false) {
+  geo(l = this.l, mapa = false, sobe = mapa) { // sobe: estica para cima o que passa da cabeça
     let n = 0, i = 0; for (const [g] of l) n += pronta(g).attributes.position.count;
     const o = {}; for (const k of ['position', 'normal', 'nsuave', 'color', ...(mapa ? ['estampa'] : [])]) o[k] = new Float32Array(n * 3);
-    for (const [g, cor, x, y, z, rx, ry, rz, sx, sy, sz] of l) {
-      const c = corDe(cor), q = despeja(pronta(g), mM.compose(vP.set(x, y, z), qE.setFromEuler(eE.set(rx, ry, rz)), vE.set(sx, sy, sz)), o, i);
+    for (const [g, cor, x, y, z, rx, ry, rz, sx, sy, sz, reto] of l) {
+      mM.compose(vP.set(x, y, z), qE.setFromEuler(eE.set(rx, ry, rz)), vE.set(sx, sy, sz)); if (mapa) desentorta(g, mM);
+      const c = corDe(cor), q = despeja(pronta(g), mM, o, i); if (sobe && !reto) for (let j = i * 3 + 1; j < (i + q) * 3; j += 3) o.position[j] = alto(o.position[j]);
       for (let j = i; j < i + q; j++) { o.color[j * 3] = c.r; o.color[j * 3 + 1] = c.g; o.color[j * 3 + 2] = c.b; }
       if (mapa) estampa(g, typeof cor === 'string' ? cor[7] === '/' ? +cor.slice(8) : CAMADA[cor] || 0 : 0, vE, o.position, o.estampa, i, q);
       i += q;
@@ -144,9 +152,9 @@ export class Pecas {
     return m;
   }
   // Mapas: uma malha por quadra de t metros, para a placa de vídeo pular o que está fora da tela.
-  blocos(t = 14, borda = matContornoMapa) {
+  blocos(t = 14, borda = matContornoMapa, sobe = true) {
     const q = new Map(), r = new T.Group(); for (const p of this.l) { const k = Math.floor(p[2] / t) + ',' + Math.floor(p[4] / t); q.has(k) ? q.get(k).push(p) : q.set(k, [p]); }
-    for (const l of q.values()) { const g = this.geo(l, true), m = new T.Mesh(g, matMapa); g.computeBoundingSphere(); m.castShadow = m.receiveShadow = true; r.add(m); if (borda) { const b = new T.Mesh(g, borda); b.userData.longe = g.boundingSphere; m.add(b); } }
+    for (const l of q.values()) { const g = this.geo(l, true, sobe), m = new T.Mesh(g, matMapa); g.computeBoundingSphere(); m.castShadow = m.receiveShadow = true; r.add(m); if (borda) { const b = new T.Mesh(g, borda); b.userData.longe = g.boundingSphere; m.add(b); } }
     return r;
   }
 }

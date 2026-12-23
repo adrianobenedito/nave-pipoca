@@ -2,7 +2,9 @@
 import * as T from './vendor/three.module.min.js';
 
 export const L = { pincel: 0, madeira: 1, painel: 2, rodape: 3, pisoNave: 4, pisoPedra: 5, reboco: 6, rocha: 7, pano: 8, folha: 9, azulejo: 10, tijolo: 11, agua: 12, metal: 13 };
-export const METROS = [3, 1.2, 2, 2, 2, 2, 4, 3, 1, .9, .5, 1.2, 2.4, 1.4]; // quanto do mundo cabe em uma repetição
+export const METROS = [2.4, 1, 2, 2, 1.25, 1.5, 3.2, 2.6, .8, .9, .36, .85, 2.4, 1.2]; // quanto do mundo cabe em uma repetição
+export const LARGO = 1.25; // os mapas são desenhados em medidas-base e crescem isto na horizontal
+export const alto = y => y > 2.9 ? 2.9 + (y - 2.9) * 2.2 : y; // o que passa da cabeça fica bem mais alto; escadas e cobertura não mudam
 const N = 1024, TAU = Math.PI * 2;
 
 // Cinza médio = cor da peça sem mudança; mais escuro vira traço de tinta, mais claro vira brilho.
