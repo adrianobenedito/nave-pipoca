@@ -165,7 +165,7 @@ function atira(e, erro = 0) {
   const a = ARMAS[e.w]; if (relogio < e.prox || e.morto || parada() || e.usa) return false;
   if (e.rec) { if (e.w !== 2 || !e.mun[2]) return false; e.rec = 0; }
   if (e.mun[e.w] <= 0) { if (e === eu) Som.toca('seco'); recarrega(e); e.prox = relogio + .2; return false; }
-  e.prox = relogio + a.cad; e.mun[e.w]--; e.danca = false; e.prot = 0;
+  e.prox = relogio + a.cad; e.mun[e.w]--; e.novo?.delete(e.w); e.danca = false; e.prot = 0;
   const o = saida(e), n = e.id.split('.')[1] | 0, abre = abertura(e); if (a.auto) { e.calor = Math.min(1, calor(e) + .13); e.quente = relogio; }
   if (a.faca) { // golpe curto em leque; pelas costas vale o dobro
     let t = null; for (const g of [0, -.14, .14, -.3, .3]) { const h = mira(e, o, dirDe(e.yaw + g, e.pit * .6 - .12), 2.3); if (h.alvo) { t = h.alvo; break; } }
@@ -540,7 +540,7 @@ const LOJA = [
   { x: 'avental', n: 'Avental acolchoado', p: 10, nota: 'Segura metade do dano' }, { x: 'luva', n: 'Luva térmica', p: 6, nota: 'Desarma em ' + T_LUVA + ' s' },
   { g: 0, n: PIPS[0].n, p: 6, nota: 'Smoke: joga com Q' }, { g: 1, n: PIPS[1].n, p: 4, nota: 'Bang: joga com F' }
 ];
-let loja = false;
+let loja = false, vendendo = false;
 const premio = t => t === pl.g ? 20 : 12 + Math.min(9, 3 * Math.max(0, pl.p[1 - t] - pl.p[t])); // quem está atrás no placar recebe uma ajuda
 function ganha(e, n, quieto) { e.milho = Math.min(MILHO_MAX, e.milho + n); if (e === eu && !quieto) fala('+' + n + ' milhos', e.x - Math.sin(e.yaw) * 2, e.y + 1.1, e.z - Math.cos(e.yaw) * 2, '#ffd23f', .22, .9); }
 function equipa(e, zera) { // começo de rodada
@@ -548,17 +548,30 @@ function equipa(e, zera) { // começo de rodada
   if (!e.kit.some(ehPistola)) e.kit.splice(-1, 0, 0);
   if (e.w === 5) e.w = e.kit[0];
   if (zera || e.morto) { e.kit = [0, 5]; e.w = 0; e.avental = 0; e.luva = false; e.pip = [0, 0]; }
-  e.pipComp = [0, 0];
+  e.pipComp = [0, 0]; e.novo = new Set();
 }
 const naBase = e => { const q = M.atual.bases[ataca(e) ? 0 : 1], x = e.x / M.C, z = e.z / M.C; return x > q[0] && x < q[0] + q[2] && z > q[1] && z < q[1] + q[3]; };
 const podeComprar = e => modoB() && !!pl && !e.morto && (pl.f === 0 || (pl.f === 1 && pl.s === 0 && pl.t > T_ROD - 12 && naBase(e)));
 const situaItem = (e, i) => { const l = LOJA[i]; if (l.g !== undefined) return Math.max(e.pip[l.g], e.pipComp?.[l.g] || 0) >= PIPS[l.g].max ? 'tem' : e.milho < l.p ? 'caro' : ''; return (l.x ? l.x === 'avental' ? e.avental >= AVENTAL : e.luva : e.kit.includes(l.w)) ? 'tem' : l.x === 'luva' && ataca(e) ? 'defesa' : e.milho < l.p ? 'caro' : ''; };
 function compra(e, i) {
   const l = LOJA[i]; if (!l || !podeComprar(e)) return false; if (situaItem(e, i)) { if (e === eu) Som.toca('seco'); return false; }
-  e.milho -= l.p; if (l.x === 'avental') e.avental = AVENTAL; else if (l.x) e.luva = true; else if (l.g !== undefined) { e.pip[l.g]++; e.pipComp[l.g]++; }
-  else { const v = noLugar(e, l.w); if (v !== undefined && v) solta(e, v); encaixa(e, l.w, ARMAS[l.w].pente, true); } // a arma antiga fica no chão, para um parceiro
+  e.milho -= l.p; (e.novo ||= new Set()).add(l.x || l.w); if (l.x === 'avental') e.avental = AVENTAL; else if (l.x) e.luva = true; else if (l.g !== undefined) { e.pip[l.g]++; e.pipComp[l.g]++; }
+  else { const v = noLugar(e, l.w); if (v !== undefined && v) solta(e, v); encaixa(e, l.w, ARMAS[l.w].pente, true); e.novo.add(l.w); } // a arma antiga fica no chão, para um parceiro
   if (e === eu) { Som.toca('kit'); pintaLoja(); } return true;
 }
+// Venda: o que foi comprado nesta rodada e não foi usado (e.novo) volta inteiro; o resto volta pela metade. Pistola inicial e faca não se vendem.
+function valorVenda(e, i) { // 0: não tem o que vender
+  const l = LOJA[i], meio = Math.floor(l.p / 2), novo = e.novo?.has(l.x || l.w); if (l.g !== undefined) return e.pip[l.g] ? e.pipComp?.[l.g] > 0 ? l.p : meio : 0;
+  if (l.x === 'avental') return e.avental <= 0 ? 0 : novo && e.avental >= AVENTAL ? l.p : Math.max(1, Math.floor(meio * e.avental / AVENTAL));
+  return (l.x ? e.luva : e.kit.includes(l.w)) ? novo ? l.p : meio : 0;
+}
+function vende(e, i) {
+  const l = LOJA[i]; if (!l || !podeComprar(e)) return false; const v = Math.min(valorVenda(e, i), MILHO_MAX - e.milho); if (v <= 0) { if (e === eu) Som.toca('seco'); return false; }
+  if (l.g !== undefined) { e.pip[l.g]--; e.pipComp[l.g] = Math.max(0, e.pipComp[l.g] - 1); } else if (l.x === 'avental') e.avental = 0; else if (l.x) e.luva = false;
+  else { e.kit = e.kit.filter(w => w !== l.w); if (!e.kit.some(ehPistola)) { e.kit.splice(-1, 0, 0); e.mun[0] = ARMAS[0].pente; } if (e.w === l.w) { e.w = e.kit[0]; e.rec = 0; e.prox = relogio + .28; if (e === eu) { zoom = false; trocaVM(); } } }
+  e.novo?.delete(l.x || l.w); ganha(e, v); if (e === eu) { Som.toca('kit'); pintaLoja(); } return true;
+}
+const usaItem = i => vendendo ? vende(eu, i) : compra(eu, i);
 function botCompra(b) {
   if (principal(b) === undefined) { const l = [2, 2, 0, 1, 4, 3].filter(i => LOJA[i].p <= b.milho), caras = l.filter(i => LOJA[i].p >= 24), q = caras.length ? caras : l; if (q.length && (caras.length || pl.n === 1 || pl.n === VIRA + 1 || Math.random() < .6)) compra(b, q[Math.floor(rnd(0, q.length))]); }
   if (Math.random() < .8) compra(b, 6); if (!ataca(b) && Math.random() < .5) compra(b, 7); if (principal(b) === undefined && Math.random() < .3) compra(b, 5);
@@ -579,7 +592,7 @@ function solta(e, w, caiu) { // na frente; se houver um parceiro na direção da
     const a = [...ents.values()].filter(o => amigos(o, e) && !o.morto).map(o => ({ o, d: Math.hypot(o.x - e.x, o.z - e.z) })).filter(({ o, d }) => d > .3 && d < 7 && ((o.x - e.x) * s + (o.z - e.z) * c) / d > .92 && M.ve({ x: e.x, y: e.y + 1, z: e.z }, { x: o.x, y: o.y + 1, z: o.z })).sort((a, b) => a.d - b.d)[0];
     if (a) { const k = Math.max(0, a.d - .6) / a.d; x += (a.o.x - e.x) * k; z += (a.o.z - e.z) * k; } else { const d = Math.max(0, Math.min(2.8, M.raio(e.x, e.y + .5, e.z, s, 0, c, 3.4) - .5)); x += s * d; z += c * d; }
   }
-  const id = EU + '-' + ++nSolta; soltas.push({ id, w, mun: e.mun[w], x, y: M.alturaChao(x, z, e.y + .3, .2), z, de: e.id }); if (soltas.length > 12) soltas.shift(); e.evita = id; somEm('recarga', e.x, e.z, .7);
+  const id = EU + '-' + ++nSolta; soltas.push({ id, w, mun: e.mun[w], x, y: M.alturaChao(x, z, e.y + .3, .2), z, de: e.id }); e.novo?.delete(w); if (soltas.length > 12) soltas.shift(); e.evita = id; somEm('recarga', e.x, e.z, .7);
 }
 function largaArma() { // tecla G
   const w = eu.w; if (!modoB() || !pl || pl.f === 3 || eu.morto || eu.usa) return; if (w === 5) return void Som.toca('seco'); solta(eu, w); eu.kit = eu.kit.filter(i => i !== w); eu.w = eu.kit[0]; eu.rec = 0; eu.prox = relogio + .28; zoom = false; trocaVM();
@@ -613,8 +626,9 @@ function mostraSoltas() {
 }
 const armaDoBot = (b, d) => b.kit.length < 3 ? b.kit[0] : b.kit[0] === 4 && d < 5 ? b.kit[1] : b.kit[0];
 function pintaLoja() {
-  const on = loja && jogando && !!eu && podeComprar(eu); $('loja').hidden = !on; if (!on) return; $('lmilho').textContent = eu.milho;
-  itensLoja.forEach((b, i) => { const s = situaItem(eu, i), l = LOJA[i]; b.className = s; b.querySelector('small').textContent = s === 'tem' ? l.g === undefined ? 'Você já tem' : 'Limite da rodada' : s === 'defesa' ? 'Só para quem defende' : s === 'caro' ? 'Falta ' + (l.p - eu.milho) : l.nota || 'Tecla ' + (i + 1); });
+  const on = loja && jogando && !!eu && podeComprar(eu); $('loja').hidden = !on; if (!on) { vendendo = false; return; } $('lmilho').textContent = eu.milho; $('loja').className = vendendo ? 'placa vender' : 'placa'; $('ltit').textContent = vendendo ? 'Vender' : 'Loja'; $('lajuda').textContent = vendendo ? 'Aperte o número para vender. V volta para comprar, B fecha.' : 'Aperte o número para comprar. V é para vender, B fecha.';
+  if (vendendo) return itensLoja.forEach((b, i) => { const l = LOJA[i], v = valorVenda(eu, i), cheio = v > MILHO_MAX - eu.milho; b.className = v && eu.milho < MILHO_MAX ? 'tem' : 'caro'; b.lastChild.textContent = v ? '+' + Math.min(v, MILHO_MAX - eu.milho) : '-'; b.querySelector('small').textContent = !v ? 'Você não tem' : cheio ? 'Limite de ' + MILHO_MAX + ' milhos' : v === l.p ? 'Volta o valor inteiro' : l.x === 'avental' && eu.avental < AVENTAL ? 'Volta menos, está gasto' : 'Volta a metade'; });
+  itensLoja.forEach((b, i) => { const s = situaItem(eu, i), l = LOJA[i]; b.className = s; b.lastChild.textContent = l.p; b.querySelector('small').textContent = s === 'tem' ? l.g === undefined ? 'Você já tem' : 'Limite da rodada' : s === 'defesa' ? 'Só para quem defende' : s === 'caro' ? 'Falta ' + (l.p - eu.milho) : l.nota || 'Tecla ' + (i + 1); });
 }
 function fotosLoja() { // aproveita os retratos já tirados
   LOJA.forEach((l, i) => { const c = itensLoja[i].querySelector('canvas').getContext('2d'); if (l.g !== undefined) { const cs = l.g ? ['#fff6dc', '#ffe08a'] : ['#4a3428', '#6b4a38']; c.lineWidth = 4; c.strokeStyle = '#1b1230'; for (let k = 0; k < 7; k++) { c.fillStyle = cs[k % 2]; c.beginPath(); c.arc(80 + Math.cos(k * 1.05) * (k ? 15 : 0), 38 + Math.sin(k * 1.05) * (k ? 14 : 0), 12, 0, 7); c.stroke(); c.fill(); } c.fillStyle = l.g ? '#8fe9ff' : '#cfcadb'; for (const [x, y, q] of l.g ? [[80, 8, 5], [112, 38, 5], [48, 38, 5], [80, 69, 5]] : [[70, 14, 8], [88, 9, 9], [104, 16, 7]]) { c.beginPath(); c.arc(x, y, q, 0, 7); c.stroke(); c.fill(); } return; }
@@ -713,9 +727,11 @@ function escolheOlhado(passo = 0) {
   if (olhado === antes) return; if (olhado) { eu.assiste = olhado.id; olhoY = olhado.y; olhado.tiroAnt = 1; limpaSetas(); marcaX = dorT = 0; antesDele = null; if (antes) Som.toca('recarga', .4); } vmN = -1; coice = 0; trocaVM();
 }
 function segueOlhado(v) { // sons e avisos do que ele faz, percebidos pela mudança de um quadro para o outro
-  const a = antesDele, n = antesDele = { w: v.w, rec: !!v.rec, chao: v.chao, kit: v.kit.join(''), milho: v.milho, desl: v.desliza }; if (!a) return;
+  const a = antesDele, n = antesDele = { w: v.w, rec: !!v.rec, chao: v.chao, kit: v.kit.join(''), milho: v.milho, desl: v.desliza, av: v.avental, luva: v.luva, pip: [...v.pip] }; if (!a) return;
   if (n.w !== a.w) Som.toca('recarga', .5); else if (n.rec && !a.rec) Som.toca('recarga'); else if (!n.rec && a.rec) Som.toca('pronto'); if (a.chao && !n.chao) Som.toca('pulo', .8); else if (!a.chao && n.chao) Som.toca('chao', .8); if (n.desl && !a.desl && v.meu) Som.toca('desliza');
   if (!modoB()) return; const diz = (t, c, y) => fala(t, v.x - Math.sin(v.yaw) * 2, v.y + y, v.z - Math.cos(v.yaw) * 2, c, .22, 1.1), nova = v.kit.find(w => !a.kit.includes(w)); if (nova !== undefined) { diz(ARMAS[nova].nome, ARMAS[nova].cor, 1.1); Som.toca('kit', .6); }
+  const dif = n.milho - a.milho, foi = dif <= 0 ? undefined : LOJA.find(l => l.g !== undefined ? n.pip[l.g] < a.pip[l.g] : l.x === 'avental' ? a.av > 0 && !(n.av > 0) : l.x ? a.luva && !n.luva : a.kit.includes(l.w) && !v.kit.includes(l.w) && (dif === l.p || dif === Math.floor(l.p / 2)) && !todasSoltas().some(i => i.w === l.w && i.de === v.id)); // vendeu na loja
+  if (foi) { diz('Vendeu: ' + (foi.n || ARMAS[foi.w].nome), '#9dffcf', 1.1); Som.toca('kit', .6); }
   if (n.milho !== a.milho) diz((n.milho > a.milho ? '+' : '') + (n.milho - a.milho) + ' milhos', '#ffd23f', .85);
 }
 let l1, l2, peso = 0; const corMao = () => CORES[eu ? corDe(visto()) : cfg.cor]; const mL = new T.Vector3();
@@ -750,7 +766,8 @@ addEventListener('keydown', e => {
   if (!jogando) return; if (['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code) && !pausa || e.ctrlKey && !pausa) e.preventDefault(); if (e.repeat) return;
   if (e.code === 'Escape' && semTrava) { pausa ? fechaPausa() : abrePausa(); return; } if (votando() && /^(Digit|Numpad)[1-9]$/.test(e.code)) { const v = +e.code.slice(-1) - 1; if (M.MAPAS[v]) { meuVoto = v; Som.toca('kit'); tabela(); } return; } if (pausa) return; tecla[e.code] = true;
   if (e.code === 'KeyB' && modoB()) { loja = !loja && podeComprar(eu); pintaLoja(); if (!loja && !podeComprar(eu)) Som.toca('seco'); }
-  if (loja && /^(Digit|Numpad)[0-9]$/.test(e.code)) return void compra(eu, (+e.code.slice(-1) + 9) % 10);
+  if (e.code === 'KeyV' && loja) { vendendo = !vendendo; pintaLoja(); }
+  if (loja && /^(Digit|Numpad)[0-9]$/.test(e.code)) return void usaItem((+e.code.slice(-1) + 9) % 10);
   if (/^Digit[1-3]$/.test(e.code)) escolhe(eu.kit[+e.code[5] - 1]); if (e.code === 'KeyC') desliza(eu); if (e.code === 'KeyR') recarrega(eu); if (e.code === 'KeyE') { const i = paraTrocar(); if (i) pede(eu, i); else usaDuto(); } if (e.code === 'KeyG') largaArma(); if (e.code === 'KeyQ' || e.code === 'KeyF') { if (!jogaPip(eu, e.code === 'KeyF' ? 1 : 0) && !eu.morto && !eu.pip[e.code === 'KeyF' ? 1 : 0]) Som.toca('seco'); } if (e.code === 'KeyT' && !eu.morto) eu.danca = !eu.danca;
   if (e.code === 'KeyM') { $('grande').hidden = !$('grande').hidden; } if (e.code === 'Tab') { tabela(); $('tabela').hidden = false; }
 });
@@ -760,7 +777,7 @@ addEventListener('blur', () => { if (!fim) $('tabela').hidden = true; });
 // ---------- interface ----------
 function aviso(t, s, dur) { const a = $('aviso'); a.textContent = t; if (s) { const m = document.createElement('small'); m.textContent = s; a.append(m); } avisoAte = relogio + dur; }
 const bolinha = c => { const s = document.createElement('span'); s.className = 'cor'; s.style.background = CORES[c]; return s; }, el = (t, x) => { const e = document.createElement(t); e.textContent = x; return e; };
-const itensLoja = LOJA.map((l, i) => { const b = document.createElement('button'), c = document.createElement('canvas'), t = document.createElement('span'); b.type = 'button'; b.onclick = () => compra(eu, i); c.width = 160; c.height = 75; t.append(el('b', l.n || ARMAS[l.w].nome), el('small', '')); b.append(el('kbd', (i + 1) % 10), c, t, el('em', l.p)); $('itens').append(b); return b; });
+const itensLoja = LOJA.map((l, i) => { const b = document.createElement('button'), c = document.createElement('canvas'), t = document.createElement('span'); b.type = 'button'; b.onclick = () => usaItem(i); c.width = 160; c.height = 75; t.append(el('b', l.n || ARMAS[l.w].nome), el('small', '')); b.append(el('kbd', (i + 1) % 10), c, t, el('em', l.p)); $('itens').append(b); return b; });
 function cedula() { // os mapas e os votos de cada um
   const n = contaVotos(), q = mapaEleito(), v = document.createElement('div'); v.id = 'votos';
   M.MAPAS.forEach((m, i) => { const d = document.createElement('div'), c = document.createElement('canvas'); c.width = 94; c.height = 60; c.getContext('2d').drawImage(minis[i][0], 0, 0, 94, 60); d.className = (i === q ? 'vai ' : '') + (i === meuVoto ? 'meu' : ''); d.append(el('kbd', i + 1), c, el('b', m.nome), el('small', n[i] === 1 ? '1 voto' : n[i] + ' votos')); v.append(d); });
@@ -1029,7 +1046,7 @@ async function comeca() {
   const fl = $('fonte'); if (!fl.sheet) await new Promise(r => { fl.addEventListener('load', r); fl.addEventListener('error', r); setTimeout(r, 3000); }); fl.media = 'all';
   try { await Promise.race([document.fonts.load('40px "Lilita One"', 'Áçã'), new Promise(r => setTimeout(r, 2500))]); } catch (e) { /* segue com a fonte padrão */ }
   for (const k of [1, 0]) { poeMapa(k); const c = botMapa[k].firstChild; c.getContext('2d').drawImage(minis[k][0], 0, 0, c.width, c.height); } fotos(); fotosLoja(); aquece(); esqueceFormas(); poeQuali(); tamanho(); render.shadowMap.needsUpdate = true;
-  if (TESTE) Object.assign(window, { J: { vm, desliza, M, render, auto, ajustaQuali, mao, aquece, bomba: { get soltas() { return todasSoltas(); }, jogaPip, claraoEm, destinoBot, noSitio, get plano() { return plano; }, set plano(v) { plano = v; }, fumacas, fumacaEntre, cegueira, voando, get olhado() { return olhado; }, get marcas() { return [marcaX > 0, dorT > 0, setas.size]; }, solta, pede, largaArma, compra, podeComprar, conduz, comecaRodada, podeUsar, ataca, poeTime, doTime }, get pl() { return pl; }, set pl(v) { pl = v; }, mudaMapa, mudaConf, partidas, get conf() { return conf; }, get partida() { return partida; }, get mapa() { return mapa; }, get voto() { return voto; }, ents, pares, cam, passo, entra, desenha, atira, fere, acerta, granadas, mira, eventos, estado, tecla, sai, cfg, set zoom(v) { zoom = v; }, get eu() { return eu; }, get rede() { return rede; }, get EU() { return EU; }, get relogio() { return relogio; }, set danca(v) { eu.danca = v; }, get fim() { return fim; }, get rodada() { return rodada; } } });
+  if (TESTE) Object.assign(window, { J: { vm, desliza, M, render, auto, ajustaQuali, mao, aquece, bomba: { get soltas() { return todasSoltas(); }, jogaPip, claraoEm, destinoBot, noSitio, get plano() { return plano; }, set plano(v) { plano = v; }, fumacas, fumacaEntre, cegueira, voando, get olhado() { return olhado; }, get marcas() { return [marcaX > 0, dorT > 0, setas.size]; }, solta, pede, largaArma, compra, vende, valorVenda, LOJA, podeComprar, conduz, comecaRodada, podeUsar, ataca, poeTime, doTime }, get pl() { return pl; }, set pl(v) { pl = v; }, mudaMapa, mudaConf, partidas, get conf() { return conf; }, get partida() { return partida; }, get mapa() { return mapa; }, get voto() { return voto; }, ents, pares, cam, passo, entra, desenha, atira, fere, acerta, granadas, mira, eventos, estado, tecla, sai, cfg, set zoom(v) { zoom = v; }, get eu() { return eu; }, get rede() { return rede; }, get EU() { return EU; }, get relogio() { return relogio; }, set danca(v) { eu.danca = v; }, get fim() { return fim; }, get rodada() { return rodada; } } });
   if (!window.SEM_LACO) requestAnimationFrame(quadro);
 }
 comeca();
