@@ -6,7 +6,7 @@ import * as Hud from './hud.js';
 import { SemRede, SalaClaude, SalaMista } from './rede.js';
 
 const $ = i => document.getElementById(i), PI = Math.PI, rnd = (a, b) => a + Math.random() * (b - a), lim = (v, a, b) => Math.max(a, Math.min(b, v));
-const TESTE = location.hash === '#teste', META = 15, VOLTA = 3.2, MAXBOTS = 7, VERSAO = 10, RAIO = .4, ALT = 1.5, OLHO = 1.32, VEL = 6.8, LX = 47 * M.C, LZ = 30 * M.C; // LX, LZ: maior mapa que a rede aceita, em metros
+const TESTE = location.hash === '#teste', META = 15, VOLTA = 3.2, MAXBOTS = 7, VERSAO = 11, RAIO = .4, ALT = 1.5, OLHO = 1.32, VEL = 6.8, LX = 47 * M.C, LZ = 30 * M.C; // LX, LZ: maior mapa que a rede aceita, em metros
 const EU = Math.random().toString(36).slice(2, 9).padEnd(7, '0');
 const NOMES = ['Parafuso', 'Dona Fusível', 'Capitão Miojo', 'Tia Marte', 'Robô Zé', 'Pão de Queijo', 'Pixelino', 'Seu Cometa'];
 const guarda = (k, v) => { try { if (v === undefined) return localStorage.getItem('nave.' + k); localStorage.setItem('nave.' + k, v); } catch (e) { return null; } };
@@ -138,14 +138,16 @@ function capsula(ox, oy, oz, dx, dy, dz, p) { // raio contra cápsula, no espaç
   return Math.min(t, esfera(ax, ay, az, dx, dy, dz, r), esfera(ox - p[3], oy - p[4], oz - p[5], dx, dy, dz, r));
 }
 function mira(quem, o, d, max) {
-  let t = M.raio(o.x, o.y, o.z, d.x, d.y, d.z, max), alvo = null, cab = false;
+  let t = M.raio(o.x, o.y, o.z, d.x, d.y, d.z, max), alvo = null, cab = false, vital = false; const fim = t; // vital: pegou na cabeça ou no tronco; o braço só conta como tronco quando está na frente do miolo do corpo
   for (const e of ents.values()) {
     if (e === quem || e.morto) continue;
     const x = o.x - e.x, y = o.y - e.y, z = o.z - e.z; if (esfera(x, y - .8, z, d.x, d.y, d.z, 1.5) > t) continue;
     const s = Math.sin(e.yaw), c = Math.cos(e.yaw), lx = c * x - s * z, lz = s * x + c * z, dx = c * d.x - s * d.z, dz = s * d.x + c * d.z; // gira o tiro para o lado do boneco
-    for (const p of e.b.partes()) { const h = capsula(lx, y, lz, dx, d.y, dz, p); if (h < t) { t = h; alvo = e; cab = p[7]; } }
+    let perto = fim, zona = 0, braco = false, miolo = false, testa = false;
+    for (const p of e.b.partes()) { const h = capsula(lx, y, lz, dx, d.y, dz, p); if (h < t) { t = h; alvo = e; cab = p[7]; } if (h >= fim) continue; if (p[8] === 1) braco = true; else if (p[8] === 3) miolo = true; else if (h < perto) { perto = h; zona = p[8]; testa = p[7]; } }
+    if (alvo === e) vital = zona === 2 && (testa || miolo || !braco);
   }
-  return { t, alvo, cab };
+  return { t, alvo, cab, vital };
 }
 function boca(e) {
   if (e === visto() && !terceira) { return new T.Vector3(.24, -.17, -.75).applyQuaternion(cam.quaternion).add(cam.position); }
@@ -187,19 +189,21 @@ function atira(e, erro = 0) {
     for (let i = 0; i < (a.balas || 1); i++) {
       const s = abre + erro, r = Math.sqrt(Math.random()) * s, q = rnd(0, 2 * PI), d = dirDe(e.yaw + Math.cos(q) * r, lim(e.pit + Math.sin(q) * r, -1.55, 1.55)), h = mira(e, o, d, 90);
       fins.push(o.clone().addScaledVector(d, h.t));
-      if (h.alvo) { const s = soma.get(h.alvo) || { d: 0, c: false }; s.d += a.dano * (h.cab && !(e.bot && nivelDe(e) === NIVEIS[0]) ? a.cabeca : 1) * (a.alc ? lim(a.alc(h.t), a.min, 1) : 1); s.c ||= h.cab; soma.set(h.alvo, s); }
+      if (h.alvo) { const s = soma.get(h.alvo) || { d: 0, c: false, m: false }; s.d += a.dano * (h.cab && !(e.bot && nivelDe(e) === NIVEIS[0]) ? a.cabeca : 1) * (a.alc ? lim(a.alc(h.t), a.min, 1) : 1); s.c ||= h.cab; s.m ||= deUma(e, a, h); soma.set(h.alvo, s); }
     }
     clarao(e, e.w, fins); ev('s', n, e.w, ...fins.slice(0, 3).flatMap(f => [f.x, f.y, f.z].map(v => +v.toFixed(1))));
-    for (const [t, s] of soma) acerta(t, s.d * (e.bot ? nivelDe(e).dano : 1), e, e.w, s.c);
+    for (const [t, s] of soma) acerta(t, s.m ? FATAL : s.d * (e.bot ? nivelDe(e).dano : 1), e, e.w, s.c);
   }
   if (e === eu) { coice += a.recuo; subida += a.recuo * .011; }
   if (!e.mun[e.w]) recarrega(e);
   return true;
 }
 function recarrega(e) { if (e.rec || e.mun[e.w] >= ARMAS[e.w].pente || e.morto) return; e.rec = relogio + ARMAS[e.w].rec; if (e === eu) Som.toca('recarga'); }
-function marcaAcerto(t, dano, quem, cab) { if (t === quem || t.morto) return; fala(String(dano), t.x + rnd(-.3, .3), t.y + 1.75, t.z + rnd(-.3, .3), cab ? '#ff7a3c' : '#fff', cab ? .55 : .38, .6); Som.toca(cab ? 'cabeca' : 'acerto', .8); marcaX = .18; Hud.acerto(false); }
+function marcaAcerto(t, dano, quem, cab) { if (t === quem || t.morto) return; fala(String(Math.min(dano, 100)), t.x + rnd(-.3, .3), t.y + 1.75, t.z + rnd(-.3, .3), cab ? '#ff7a3c' : '#fff', cab ? .55 : .38, .6); Som.toca(cab ? 'cabeca' : 'acerto', .8); marcaX = .18; Hud.acerto(false); }
 function marcaDor(q, e, dano) { Som.toca('ai'); dorT = 1; if (q && q !== e) marcaDano(q, dano); }
 function vistoDeFora(t, dano, quem, cab) { const q = ents.get(quem); if (!olhado || !t || dano <= 0 || amigos(t, q)) return; if (q === olhado) marcaAcerto(t, dano, q, cab); if (t === olhado && !t.meu) marcaDor(q, t, dano); } // acertos entre outros jogadores
+// Fuzil na cabeça e sniper na cabeça ou no tronco matam de uma vez, de qualquer distância e mesmo com avental. Robô só tem essa força no nível insano.
+const FATAL = 200, deUma = (e, a, h) => (a.mata === 'cab' ? h.cab : a.mata === 'vital' && h.vital) && (!e.bot || !!nivelDe(e).insano);
 function acerta(t, dano, quem, w, cab, quando = performance.now()) {
   if (parada() || amigos(t, quem)) return; dano = Math.round(dano); if (dano <= 0) return;
   if (quem === visto()) marcaAcerto(t, dano, quem, cab);
@@ -233,10 +237,10 @@ function anula(id, hora) { // devolve a vida tirada por tiros que não valeram
 }
 function fere(e, dano, quem, w, cab, bomba, quando = performance.now()) {
   if (e.morto || relogio < e.prot || (parada() && !bomba) || amigos(e, ents.get(quem)) || (quem !== e.id && ents.get(quem)?.morto)) return; // morto não mata ninguém
-  e.dor = 1; e.levou = relogio; const q = ents.get(quem); e.agressor = q;
-  if (e.avental > 0 && !bomba) { const a = Math.min(e.avental, Math.round(dano * .5)); e.avental -= a; dano -= a; } // o avental segura metade
+  e.dor = 1; e.levou = relogio; const q = ents.get(quem); e.agressor = q; const fatal = !bomba && dano >= FATAL && !!ARMAS[w]?.mata;
+  if (e.avental > 0 && !bomba && !fatal) { const a = Math.min(e.avental, Math.round(dano * .5)); e.avental -= a; dano -= a; } // o avental segura metade
   e.hp -= dano;
-  if (e === visto()) marcaDor(q, e, dano);
+  if (e === visto()) marcaDor(q, e, Math.min(dano, 100));
   if (e.hp <= 0) { e.hp = 0; e.d++; ev('x', e.id, quem, w, cab ? 1 : 0, Math.round(quando)); e.marcas = null; if (modoB()) { const m = principal(e) ?? e.kit.find(i => i === 7); if (m !== undefined) solta(e, m, true); } morre(e, quem, w, cab); }
 }
 function morre(e, quem, w, cab) {
@@ -673,7 +677,7 @@ function bombaTick(dt) {
 // A moeda é o milho. Cada dono cuida do milho dos seus bonecos; quem cai perde o que comprou.
 const MILHO_INI = 14, MILHO_MAX = 90, AVENTAL = 50;
 const LOJA = [
-  { w: 6, p: 12 }, { w: 2, p: 15 }, { w: 1, p: 24 }, { w: 3, p: 30 }, { w: 4, p: 34 }, { w: 7, p: 10, nota: 'Mata na cabeça sem avental' },
+  { w: 6, p: 12 }, { w: 2, p: 15 }, { w: 1, p: 24, nota: 'Um tiro na cabeça mata' }, { w: 3, p: 30 }, { w: 4, p: 34, nota: 'Um tiro no tronco ou na cabeça mata' }, { w: 7, p: 10, nota: 'Mata na cabeça sem avental' },
   { x: 'avental', n: 'Avental acolchoado', p: 10, nota: 'Segura metade do dano' }, { x: 'luva', n: 'Luva térmica', p: 6, nota: 'Desarma em ' + T_LUVA + ' s' },
   { g: 0, n: PIPS[0].n, p: 6, nota: 'Smoke: joga com Q' }, { g: 1, n: PIPS[1].n, p: 4, nota: 'Bang: joga com F' }
 ];
