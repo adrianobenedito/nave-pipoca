@@ -61,7 +61,7 @@ export const PORTO = {
       else if (i % 2) { b(o, 3.1, .08, .08, .7, '#3b3650/0'); P.add(tubo(.16, .34, .1, 8), '#ffe08a', mx + tx * o + nx * .4, 2.85, mz + tz * o + nz * .4); P.add(tubo(.05, .08, .19, 8), '#3b3650/0', mx + tx * o + nx * .4, 3.06, mz + tz * o + nz * .4); luzes.push([mx + tx * o + nx, mz + tz * o + nz, 2.4, '#ffc86a', .25]); } // lampião
     }
   },
-  monta({ luzes, cena, P, bx, cl, caixaS, cilS, caixote, barril, animados }) {
+  monta({ luzes, ceuG, cena, P, bx, cl, caixaS, cilS, caixote, barril, animados }) {
     // ---- peças que se repetem ----
     const movel = (x, z, w, h, d, c, r = .06) => { bx(x, 0, z, w, h, d, c, 0, r); caixaS(x, z, w, d, h); }; // quina quase reta
     const conteiner = (x, z, w, d, c, y = 0) => { // 2,4 m de altura
@@ -140,15 +140,15 @@ export const PORTO = {
     for (let i = 0; i < 9; i++) V.add(tubo(.32, 2.4), COR.madeira, 3.6, -1.1, 27 + i * 3.4);
     for (const [x, z] of [[-1.5, 5], [58, 60.5], [35, 60.4], [97, 26], [64, -4]]) { V.add(tubo(.2, 8, .3, 8), '#a86f45', x, 3.4, z); for (let i = 0; i < 9; i++) V.add(folhaPalma(3.2, .55, .85), i % 2 ? '#3f9f56/9' : '#63c264/9', x, 7.4, z, 0, i * .698, 0); } cena.add(V.blocos(24));
     const D = new Pecas(); D.add(new T.CircleGeometry(420, 48), '#3fb2d8/0', 47, -.9, 30, -PI / 2); D.add(new T.PlaneGeometry(150, 150), '#45bcdf/' + L.agua, 20, -.86, 60, -PI / 2); D.add(new T.BoxGeometry(110, 1.2, 82), '#e9cf98', 59, -.66, 17); D.add(new T.BoxGeometry(46, .5, 6), '#f4dca6', 47, -.5, 60); D.add(new T.CylinderGeometry(5, 6.5, 1, 20), '#f4dca6', -1.5, -.75, 5);
-    for (let i = 0; i < 9; i++) { const a = -2.5 + i * .34, r = 130 + i * 31 % 40; D.add(new T.SphereGeometry(1, 20, 10), i % 2 ? '#6cc07a' : '#57ad78', 47 + Math.cos(a) * r, -6, 30 + Math.sin(a) * r, 0, -a, 0, 26, 18 + i * 7 % 14, 40); } cena.add(D.blocos(1e4, null));
-    const S = new T.Vector3(-150, 210, -160); cena.add(ceu(1024, 512, (c, w, h) => {
+    for (let i = 0; i < 9; i++) { const a = -2.5 + i * .34, r = 130 + i * 31 % 40; D.add(new T.SphereGeometry(1, 20, 10), i % 2 ? '#6cc07a' : '#57ad78', 47 + Math.cos(a) * r, -6, 30 + Math.sin(a) * r, 0, -a, 0, 26, 18 + i * 7 % 14, 40); } cena.add(D.blocos(1e4, null, false));
+    const S = new T.Vector3(-150, 210, -160); ceuG.add(ceu(1024, 512, (c, w, h) => {
       const g = c.createLinearGradient(0, 0, 0, h); [[0, '#3f93dc'], [.25, '#66b9ec'], [.42, '#a4e0f4'], [.5, '#e6f8f2'], [1, '#8fd6f2']].forEach(([a, b]) => g.addColorStop(a, b)); c.fillStyle = g; c.fillRect(0, 0, w, h);
       for (let i = 0; i < 22; i++) { const x = i * 317 % w, y = h * (.22 + (i * 7 % 13) / 13 * .22), q = 40 + i * 23 % 80; for (const d of [-w, 0, w]) { c.fillStyle = 'rgba(255,255,255,.3)'; c.beginPath(); c.ellipse(x + d, y, q, 2 + i % 4 * 1.4, 0, 0, 7); c.fill(); } }
-    })); const h1 = halo('#fff6cf', 170); h1.position.copy(S); cena.add(h1); const astro = new T.Mesh(new T.SphereGeometry(17, 24, 16), new T.MeshBasicMaterial({ color: '#fffbe2' })); astro.position.copy(S); cena.add(astro);
+    })); const h1 = halo('#fff6cf', 170); h1.position.copy(S); ceuG.add(h1); const astro = new T.Mesh(new T.SphereGeometry(17, 24, 16), new T.MeshBasicMaterial({ color: '#fffbe2' })); astro.position.copy(S); ceuG.add(astro);
     // o que se mexe: barcos no balanço da água e nuvens
     const barcos = [[-12, 20, .4, COR.coral], [-20, 44, 1.2, COR.sol], [28, 76, 2, COR.verde], [66, 80, -.5, COR.lilas]].map(([x, z, ry, c]) => { const m = new Pecas().add(bola(1), c, 0, 0, 0, 0, 0, 0, 4, 1.3, 1.5).add(caixa(4.4, .3, 2), COR.madeira, 0, .8, 0).add(caixa(1.8, 1.5, 1.4), COR.cal, -1, 1.6, 0).add(caixa(2.1, .2, 1.7), c, -1, 2.4, 0).add(tubo(.09, 4.4), COR.madeira, 1.2, 3, 0).add(caixa(.9, .6, .06, .02), COR.sol, 1.7, 4.8, 0).malha(); m.position.set(x, -.7, z); m.rotation.y = ry; cena.add(m); return m; });
     const gN = new Pecas(); for (const [x, y, r, c] of [[0, 0, 9, '#ffffff'], [10, -2, 7, '#f3fbff'], [-10, -2, 7, '#f3fbff'], [4, 4, 7, '#ffffff'], [0, -3.4, 8, '#cfe6f4'], [9, -4, 6, '#cfe6f4'], [-9, -4, 6, '#cfe6f4']]) gN.add(new T.SphereGeometry(r, 16, 10), c, x, y, y < -3 ? 1.5 : 0, 0, 0, 0, 1, .6, .6);
-    const gn = gN.geo(), mN = new T.MeshBasicMaterial({ vertexColors: true }), nuvens = Array.from({ length: 9 }, (_, i) => { const m = new T.Mesh(gn, mN); m.scale.setScalar(.8 + i % 3 * .3); cena.add(m); return m; });
+    const gn = gN.geo(), mN = new T.MeshBasicMaterial({ vertexColors: true }), nuvens = Array.from({ length: 9 }, (_, i) => { const m = new T.Mesh(gn, mN); m.scale.setScalar(.8 + i % 3 * .3); ceuG.add(m); return m; });
     animados.push(t => { tempo.value = t; barcos.forEach((b, i) => { b.position.y = -.7 + Math.sin(t * .9 + i * 1.7) * .16; b.rotation.z = Math.sin(t * .7 + i) * .05; }); nuvens.forEach((g, i) => { const a = i * .698 + t * .004; g.position.set(47 + Math.cos(a) * 220, 75 + i * 17 % 45, 30 + Math.sin(a) * 220); g.lookAt(47, g.position.y, 30); }); });
   }
 };

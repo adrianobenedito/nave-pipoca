@@ -69,7 +69,7 @@ export const DESERTO = {
       else { b(0, 3.35, 1.5, .08, .4, '#8a5a34'); b(0, 2.62, 1.2, 1.4, .24, s.cor + '/' + L.pano); b(0, 2.62, .8, 1, .27, '#fff0cf/' + L.pano); b(0, 2.62, .4, .4, .3, s.cor + '/' + L.pano, PI / 4); for (let q = 0; q < 6; q++) b(-.5 + q * .2, 1.87, .07, .16, .22, '#fff0cf/0'); } // tapete pendurado
     }
   },
-  monta({ luzes, cena, P, bx, cl, cxS, caixaS, cilS, caixote, barril, animados, desloca }) {
+  monta({ luzes, ceuG, cena, P, bx, cl, cxS, caixaS, cilS, caixote, barril, animados, desloca }) {
     desloca(8, 2); // a parte central foi desenhada na versão menor do mapa
     const fio = (x0, y0, z0, x1, y1, z1, r, c) => { const v = new T.Vector3(x1 - x0, y1 - y0, z1 - z0), e = new T.Euler().setFromQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), v.clone().normalize())); P.add(tubo(r, v.length(), r, 6), c, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, e.x, e.y, e.z); };
     const jarro = (x, z, c, k = 1) => { P.add(bola(.42 * k), c, x, .42 * k, z, 0, 0, 0, 1, 1.05, 1); cl(x, .74 * k, z, .2 * k, .22 * k, c, .16 * k); P.add(rosca(.21 * k, .05 * k), '#fff0cf', x, .97 * k, z, PI / 2); P.add(rosca(.415 * k, .035 * k), '#fff0cf', x, .5 * k, z, PI / 2); cilS(x, z, .4 * k, .95 * k); };
@@ -176,14 +176,14 @@ export const DESERTO = {
     cena.add(V.blocos(24));
     const D = new Pecas(); D.add(new T.CircleGeometry(320, 40), '#efc78f', 42, -.12, 26, -PI / 2); for (let i = 0; i < 16; i++) { const a = i * PI / 8 + .2, r = 90 + i * 37 % 60, k = 26 + i * 13 % 18; D.add(new T.SphereGeometry(1, 20, 10), i % 2 ? '#e2b076' : '#f2cb92', 42 + Math.cos(a) * r, -4, 26 + Math.sin(a) * r, 0, -a, 0, k * .8, 11 + i * 5 % 9, k * 1.5); }
     for (let i = 0; i < 9; i++) { const a = i * .698 + .35, r = 215 + i * 29 % 50, q = 20 + i * 11 % 16, h = 38 + i * 17 % 30; D.add(new T.CylinderGeometry(q * .8, q * 1.25, h, 9), '#d5805f/7', 42 + Math.cos(a) * r, h / 2 - 6, 26 + Math.sin(a) * r, 0, i); D.add(new T.CylinderGeometry(q * .5, q * .62, h * .3, 9), '#e0946c/7', 42 + Math.cos(a) * r, h * 1.12 - 6, 26 + Math.sin(a) * r, 0, i); } // mesas de pedra ao longe
-    cena.add(D.blocos(1e4, null));
-    const S = new T.Vector3(-190, 95, -190); cena.add(ceu(1024, 512, (c, w, h) => {
+    cena.add(D.blocos(1e4, null, false));
+    const S = new T.Vector3(-190, 95, -190); ceuG.add(ceu(1024, 512, (c, w, h) => {
       const g = c.createLinearGradient(0, 0, 0, h); [[0, '#5d6fc9'], [.2, '#8f86d6'], [.34, '#e39ab8'], [.43, '#ffb98a'], [.5, '#ffe2ac'], [1, '#f3c98f']].forEach(([a, b]) => g.addColorStop(a, b)); c.fillStyle = g; c.fillRect(0, 0, w, h);
       for (let i = 0; i < 26; i++) { const x = i * 317 % w, y = h * (.2 + (i * 7 % 13) / 13 * .22), q = 50 + i * 23 % 90; for (const d of [-w, 0, w]) { c.fillStyle = i % 2 ? 'rgba(255,236,214,.3)' : 'rgba(255,190,190,.26)'; c.beginPath(); c.ellipse(x + d, y, q, 2 + i % 4 * 1.3, 0, 0, 7); c.fill(); } }
     }));
-    const h1 = halo('#fff0b8', 210); h1.position.copy(S); cena.add(h1); const solz = new T.Mesh(new T.SphereGeometry(24, 28, 18), new T.MeshBasicMaterial({ color: '#fff6d2' })); solz.position.copy(S); cena.add(solz);
+    const h1 = halo('#fff0b8', 210); h1.position.copy(S); ceuG.add(h1); const solz = new T.Mesh(new T.SphereGeometry(24, 28, 18), new T.MeshBasicMaterial({ color: '#fff6d2' })); solz.position.copy(S); ceuG.add(solz);
     const gN = new Pecas(); for (const [x, y, r, c] of [[0, 0, 9, '#fff3e2'], [10, -2, 7, '#ffe9d6'], [-10, -2, 7, '#ffe9d6'], [4, 4, 7, '#fff9ee'], [-4, 3, 6, '#fff3e2'], [17, -3.4, 4.4, '#ffdcc8'], [-17, -3.4, 4, '#ffdcc8'], [0, -3.4, 8, '#f7bfb4'], [9, -4, 6, '#f7bfb4'], [-9, -4, 6, '#f7bfb4']]) gN.add(new T.SphereGeometry(r, 16, 10), c, x, y, c === '#f7bfb4' ? 1.5 : 0, 0, 0, 0, 1, .6, .6);
-    const gn = gN.geo(), mN = new T.MeshBasicMaterial({ vertexColors: true }), nuvens = Array.from({ length: 10 }, (_, i) => { const g = new T.Mesh(gn, mN), a = i * .628; g.scale.setScalar(.8 + i % 3 * .3); g.position.set(25 + Math.cos(a) * 210, 80 + i * 17 % 50, 16 + Math.sin(a) * 210); g.lookAt(25, g.position.y, 16); cena.add(g); return g; });
+    const gn = gN.geo(), mN = new T.MeshBasicMaterial({ vertexColors: true }), nuvens = Array.from({ length: 10 }, (_, i) => { const g = new T.Mesh(gn, mN), a = i * .628; g.scale.setScalar(.8 + i % 3 * .3); g.position.set(25 + Math.cos(a) * 210, 80 + i * 17 % 50, 16 + Math.sin(a) * 210); g.lookAt(25, g.position.y, 16); ceuG.add(g); return g; });
     animados.push(t => { tempo.value = t; nuvens.forEach((g, i) => { const a = i * .628 + t * .004; g.position.x = 25 + Math.cos(a) * 210; g.position.z = 16 + Math.sin(a) * 210; }); });
   }
 };
