@@ -7,8 +7,8 @@ export const LARGO = 1.25; // os mapas são desenhados em medidas-base e crescem
 export const alto = y => y > 2.9 ? 2.9 + (y - 2.9) * 2.2 : y; // o que passa da cabeça fica bem mais alto; escadas e cobertura não mudam
 const N = 1024, TAU = Math.PI * 2;
 
-// Cinza médio = cor da peça sem mudança; mais escuro vira traço de tinta, mais claro vira brilho.
-export function pintaEstampas() {
+// Ferramentas de pintura de uma textura quadrada de N pontos. Cinza médio = cor da peça sem mudança; mais escuro vira traço de tinta, mais claro vira brilho.
+function atelie(N) {
   const cv = document.createElement('canvas'); cv.width = cv.height = N; const c = cv.getContext('2d', { willReadFrequently: true });
   let sem = 7; const r = (a = 1, b) => { sem = (sem * 16807) % 2147483647; const v = sem / 2147483647; return b === undefined ? v * a : a + v * (b - a); };
   const esc = a => `rgba(0,0,0,${a})`, cla = a => `rgba(255,255,255,${a})`;
@@ -21,6 +21,16 @@ export function pintaEstampas() {
   const parafuso = (x, y, q = 9) => { c.fillStyle = esc(.55); c.beginPath(); c.arc(x, y, q + 3, 0, TAU); c.fill(); c.fillStyle = 'rgb(160,160,160)'; c.beginPath(); c.arc(x, y, q, 0, TAU); c.fill(); c.strokeStyle = esc(.5); c.lineWidth = 3; c.beginPath(); c.moveTo(x - q * .6, y - q * .5); c.lineTo(x + q * .6, y + q * .5); c.stroke(); };
   const chapa = (x, y, w, h, q = 30) => { caixa(x + 5, y + 8, w, h, q, null, cla(.32), 7); caixa(x, y, w, h, q, cla(.05), esc(.6), 7); }; // painel com quina clara embaixo e traço em volta
 
+  const assa = pinta => { // cada função pinta uma camada
+    const px = new Uint8Array(N * N * pinta.length);
+    pinta.forEach((f, k) => { c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = 'rgb(128,128,128)'; c.fillRect(0, 0, N, N); f(); const d = c.getImageData(0, 0, N, N).data, o = k * N * N; for (let y = 0; y < N; y++) for (let x = 0, a = o + (N - 1 - y) * N, b = y * N * 4; x < N; x++) px[a + x] = d[b + x * 4]; });
+    const t = new T.DataArrayTexture(px, N, N, pinta.length); t.format = T.RedFormat; t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = 2; t.unpackAlignment = 1; t.needsUpdate = true;
+    return t;
+  };
+  return { c, r, esc, cla, volta, mancha, risco, poli, caixa, nuvens, parafuso, chapa, assa };
+}
+export function pintaEstampas() {
+  const { c, r, esc, cla, volta, mancha, risco, poli, caixa, nuvens, parafuso, chapa, assa } = atelie(N);
   const pinta = [
     () => { nuvens(26, .1); for (let i = 0; i < 46; i++) risco(r(N), r(N), r(80, 240), r(-16, 16), r(5, 16), (i % 2 ? cla : esc)(.045), 14); },
     () => { // madeira: três tábuas com veios
@@ -80,10 +90,46 @@ export function pintaEstampas() {
     () => { for (let i = 0; i < 26; i++) { const x = r(N), y = r(N), w = r(70, 170), h = r(24, 54); volta(x, y, 200, () => { c.strokeStyle = cla(.62); c.lineWidth = r(7, 15); c.lineCap = 'round'; c.beginPath(); c.ellipse(0, 0, w, h, 0, .3, 2.7); c.stroke(); c.strokeStyle = esc(.18); c.beginPath(); c.ellipse(0, 26, w, h, 0, .5, 2.4); c.stroke(); }); } c.lineCap = 'butt'; },
     () => { nuvens(8, .07); for (let i = 0; i < 40; i++) risco(r(N), r(N), r(120, 420), 0, r(3, 8), (i % 2 ? cla : esc)(.09)); for (const y of [4, 516]) { c.fillStyle = esc(.42); c.fillRect(0, y - 4, N, 8); c.fillStyle = cla(.3); c.fillRect(0, y + 4, N, 7); for (let i = 0; i < 4; i++) parafuso(i * 256 + 128, y + 58, 12); } }
   ];
-  const px = new Uint8Array(N * N * pinta.length);
-  pinta.forEach((f, k) => { c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = 'rgb(128,128,128)'; c.fillRect(0, 0, N, N); f(); const d = c.getImageData(0, 0, N, N).data, o = k * N * N; for (let y = 0; y < N; y++) for (let x = 0, a = o + (N - 1 - y) * N, b = y * N * 4; x < N; x++) px[a + x] = d[b + x * 4]; });
-  const t = new T.DataArrayTexture(px, N, N, pinta.length); t.format = T.RedFormat; t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = 2; t.unpackAlignment = 1; t.needsUpdate = true;
-  return t;
+  return assa(pinta);
+}
+
+// ---------- roupa e pele dos personagens ----------
+export const R = { malha: 0, sarja: 1, nylon: 2, osso: 3, palha: 4, metal: 5, gaze: 6, cabelo: 7, borracha: 8, linho: 9 };
+export const VEZES = [3.2, 3.4, 2.6, 2.6, 2.8, 2, 7, 3.4, 3, 3.6]; // repetições por metro; na palha, por metro do centro para a aba
+export function pintaTecidos() {
+  const M = 512, { c, r, esc, cla, volta, mancha, risco, poli, caixa, parafuso, assa } = atelie(M);
+  const nuvens = (n, a, w = 120) => { for (let i = 0; i < n; i++) mancha(r(M), r(M), r(w * .5, w), r(w * .35, w * .8), (i % 2 ? cla : esc)(a)); };
+  const dobra = (n, a) => { for (let i = 0; i < n; i++) { const x = r(M), y = r(M), dx = r(60, 150), dy = r(-50, 50); c.lineCap = 'round'; risco(x, y, dx, dy, r(9, 15), esc(a), 26); risco(x + 4, y + 15, dx * .85, dy, r(5, 9), cla(a * 1.1), 26); c.lineCap = 'butt'; } };
+  return assa([
+    () => { // moletom: pontos de malha e dobras macias
+      nuvens(12, .13); const w = M / 20, l = M / 24; for (let y = 0; y < 24; y++) for (let x = 0; x < 20; x++) { const a = .13 + r(.1); risco(x * w + 3, y * l + 2, w / 2 - 3, l * .8, 4, esc(a)); risco(x * w + w - 3, y * l + 2, -w / 2 + 3, l * .8, 4, esc(a)); } dobra(7, .24);
+    },
+    () => { // sarja: diagonal, costura dupla e gasto
+      for (let i = -32; i < 32; i++) risco(i * 16, 0, M, M, 5, esc(.17)); nuvens(10, .15); for (let i = 0; i < 5; i++) mancha(r(M), r(M), r(26, 60), r(50, 110), cla(.24));
+      for (const x of [118, 132]) { risco(x - 3, 0, 0, M, 4, esc(.3)); c.setLineDash([20, 12]); risco(x, 0, 0, M, 5, cla(.42)); c.setLineDash([]); } dobra(5, .27);
+    },
+    () => { // corta-vento: amassado com brilho seco
+      for (let i = 0; i < 46; i++) { const x = r(M), y = r(M), q = r(40, 110), t = r(TAU), d = [0, r(1.6, 2.4), r(3.4, 4.6)].map(e => [Math.cos(t + e) * q, Math.sin(t + e) * q * .8]); poli(x, y, d, (i % 2 ? cla : esc)(.11)); if (i % 3 === 0) { risco(x + d[0][0], y + d[0][1], d[1][0] - d[0][0], d[1][1] - d[0][1], 5, cla(.36), 6); risco(x + d[0][0] + 5, y + d[0][1] + 8, d[1][0] - d[0][0], d[1][1] - d[0][1], 5, esc(.22), 6); } }
+    },
+    () => { // osso: manchas, poros e trincas
+      nuvens(16, .14, 100); for (let i = 0; i < 60; i++) mancha(r(M), r(M), r(3, 8), r(3, 6), esc(.45)); for (let i = 0; i < 7; i++) { let x = r(M), y = r(M); for (let k = 0; k < 4; k++) { const u = r(-24, 24), v = r(14, 34); risco(x, y, u, v, 5 - k, esc(.4), 4); if (k === 1) risco(x, y, u + 22, v * .5, 3, esc(.34), 3); x += u; y += v; } } for (let i = 0; i < 12; i++) risco(r(M), r(M), r(-10, 10), r(26, 70), 6, cla(.24), 5);
+    },
+    () => { // palha trançada: um fio por cima, outro por baixo
+      const n = 8, w = M / n; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const X = x * w, Y = y * w, d = (x + y) % 2; c.fillStyle = d ? cla(.2) : esc(.12); c.fillRect(X, Y, w, w); for (let i = 1; i < 4; i++) d ? risco(X + 4, Y + i * w / 4, w - 8, 0, 4, esc(.26), 2) : risco(X + i * w / 4, Y + 4, 0, w - 8, 4, esc(.26), 2); d ? risco(X + 6, Y + 9, w - 12, 0, 6, cla(.4)) : risco(X + 9, Y + 6, 0, w - 12, 6, cla(.26)); c.strokeStyle = esc(.5); c.lineWidth = 5; c.strokeRect(X, Y, w, w); }
+    },
+    () => { // lata pintada: chapas, rebites, riscos e tinta lascada
+      nuvens(8, .1); for (const [x, y, w, h] of [[8, 8, 300, 240], [324, 8, 180, 240], [8, 264, 190, 240], [214, 264, 290, 240]]) { caixa(x + 4, y + 5, w, h, 18, null, cla(.34), 5); caixa(x, y, w, h, 18, null, esc(.4), 5); parafuso(x + 24, y + 24, 6); parafuso(x + w - 24, y + h - 24, 6); }
+      for (let i = 0; i < 22; i++) { const x = r(M), y = r(M), dx = r(20, 80), dy = r(-26, 26); risco(x, y, dx, dy, 4, cla(.42), 5); risco(x + 2, y + 5, dx, dy, 3, esc(.28), 5); }
+      for (let i = 0; i < 11; i++) { const x = r(M), y = r(M), q = r(9, 22), d = Array.from({ length: 8 }, (_, k) => { const t = k * TAU / 8, e = q * r(.5, 1.2); return [Math.cos(t) * e * 1.4, Math.sin(t) * e]; }); poli(x + 2, y + 3, d, null, cla(.5), 5); poli(x, y, d, esc(.5)); }
+    },
+    () => { for (let i = 0; i < 16; i++) { const a = i * 32; risco(a + 8, 0, 0, M, r(6, 12), i % 3 ? esc(.2) : cla(.24), 5); risco(0, a + 8, M, 0, r(6, 12), i % 4 ? esc(.24) : cla(.24), 5); } nuvens(8, .16); for (let i = 0; i < 9; i++) risco(r(M), r(M), r(-40, 40), r(20, 60), 5, cla(.4), 18); }, // atadura
+    () => { for (let i = 0; i < 54; i++) { const x = r(M); risco(x, r(M), r(-16, 16), r(180, 420), r(4, 11), i % 3 ? esc(r(.12, .3)) : cla(r(.2, .42)), 18); } }, // mechas de cabelo
+    () => { nuvens(10, .1); for (let i = 0; i < 90; i++) mancha(r(M), r(M), r(3, 6), r(3, 6), (i % 2 ? cla : esc)(.3)); for (let i = 0; i < 18; i++) risco(r(M), r(M), r(16, 60), r(-20, 20), 4, cla(.24), 6); dobra(3, .2); }, // borracha e couro
+    () => { // linho rústico com pontos de sashiko
+      for (let i = 0; i < 40; i++) { const a = i * 12.8; risco(a, 0, 0, M, r(3, 8), (i % 2 ? esc : cla)(r(.07, .2)), 4); risco(0, a, M, 0, r(3, 8), (i % 2 ? esc : cla)(r(.07, .2)), 4); } dobra(5, .2);
+      for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const X = x * 128 + 64, Y = y * 128 + 64; for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { risco(X + u * 9 + 2, Y + v * 9 + 3, u * 24, v * 24, 8, esc(.35)); risco(X + u * 9, Y + v * 9, u * 24, v * 24, 7, cla(.62)); } }
+    }
+  ]);
 }
 
 // ---------- céu ----------

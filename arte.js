@@ -1,16 +1,17 @@
 // Estilo visual: materiais toon com retícula de quadrinhos, contorno, bonecos e armas.
 import * as T from './vendor/three.module.min.js';
 import { RoundedBoxGeometry } from './vendor/RoundedBoxGeometry.js';
-import { L, METROS, LARGO, alto, pintaEstampas } from './pintura.js';
+import { L, METROS, LARGO, alto, R, VEZES, pintaEstampas, pintaTecidos } from './pintura.js';
+import { criaTurma } from './personagens.js';
 
 export const TINTA = 0x1b1230;
 export const CORES = ['#ff4d4d', '#ff8c2e', '#ffd23f', '#5fd35f', '#1fb8a6', '#3f8cff', '#5566ff', '#b46bff', '#ff7ac8', '#f4f1ea', '#8a6248', '#3b3650'];
 export const CABELOS = ['Espetado', 'Moicano', 'Black power', 'Rabo de cavalo', 'Boné', 'Gorro'];
 export const CORPOS = [ // cada corpo tem os seus 6 cabelos. visual = cabelo + 6 * pele + 30 * corpo
-  { nome: 'Pipoquinho', cabelos: CABELOS, alt: .4, cabY: .68, cab: 1, ox: .165, oy: .3, qx: .1, braco: .2, perna: .185, sobe: 0, baixa: 0, passo: 1, cabA: 0, cabB: .13, rCab: .4, rCorpo: .35, folga: 0 },
-  { nome: 'Piruá', cabelos: ['Boné para trás', 'Touca', 'Balaclava', 'Capuz', 'Trancinhas', 'Black power'], alt: .58, cabY: .75, cab: .77, ox: .142, oy: .37, qx: .07, braco: .225, perna: .265, sobe: .21, baixa: .16, passo: 1.25, cabA: .06, cabB: .15, rCab: .385, rCorpo: .28, folga: 0 }, // gângster de rua: mais magro e mais alto
+  { nome: 'Pipoquinho', cabelos: CABELOS, alt: .4, cabY: .68, cab: 1, ox: .165, oy: .3, qx: .1, braco: .2, perna: .185, sobe: 0, baixa: 0, passo: 1, tecidos: { 1: R.malha, 2: R.malha, 4: R.sarja }, cabA: 0, cabB: .13, rCab: .4, rCorpo: .35, folga: 0 },
+  { nome: 'Piruá', cabelos: ['Boné para trás', 'Touca', 'Balaclava', 'Capuz', 'Trancinhas', 'Black power'], alt: .58, cabY: .75, cab: .77, ox: .142, oy: .37, qx: .07, braco: .225, perna: .265, sobe: .21, baixa: .16, passo: 1.25, tecidos: { 1: R.nylon, 2: R.nylon, 4: R.sarja }, cabA: .06, cabB: .15, rCab: .385, rCorpo: .28, folga: 0 }, // gângster de rua: mais magro e mais alto
 ];
-export const corpoDe = v => v >= 30 ? 1 : 0, peleDe = v => Math.floor(v / 6) % 5;
+export const corpoDe = v => Math.min(CORPOS.length - 1, Math.floor(v / 30)), peleDe = v => Math.floor(v / 6) % 5;
 
 // ---------- materiais ----------
 // Entre luz e sombra desenha pontinhos, como impressão de gibi.
@@ -47,7 +48,7 @@ export const matContorno = contorno(1), matJunta = contorno(1, .2);
 // ---------- material dos mapas ----------
 // estampa = (u, v, camada da pintura). Pano e folha balançam com o vento, a água corre.
 export const pinceladas = { value: 1 }, tempo = { value: 0 }, nevoa = { value: new T.Color() }; const estampas = { value: null };
-export const preparaEstampas = () => { estampas.value ||= pintaEstampas(); };
+const tecidos = { value: null }; export const preparaEstampas = () => { estampas.value ||= pintaEstampas(); tecidos.value ||= pintaTecidos(); };
 const VENTO = `attribute vec3 estampa; uniform float tempo;
   vec3 vento(vec3 p) { float k = floor(estampa.z + .5), f = k == ${L.pano}. ? .045 : k == ${L.folha}. ? .07 : 0.; f *= smoothstep(1.4, 3.2, p.y);
     return f > 0. ? p + f * vec3(sin(tempo * 1.7 + p.z * 1.3 + p.y), sin(tempo * 2.3 + p.x * 2.1 + p.z * 1.7) * .8, cos(tempo * 1.4 + p.x * 1.1)) : p; }
@@ -110,7 +111,7 @@ export function suavizar(geo) {
 }
 // Versão pronta para juntar: sem índice e com as normais do contorno. Fica guardada na própria forma.
 const pronta = geo => geo.userData.pronta ||= suavizar(geo.index ? geo.toNonIndexed() : geo);
-const corDe = c => typeof c === 'string' && c[7] === '/' ? new T.Color(c.slice(0, 7)) : typeof c === 'string' && c[0] === '@' ? { r: -c[1], g: 0, b: 0 } : new T.Color(c); // '@n' = cor n da paleta do boneco
+const corDe = c => typeof c === 'string' && c[7] === '/' ? new T.Color(c.slice(0, 7)) : typeof c === 'string' && c[0] === '@' ? { r: -c[1], g: +c.slice(3) || 0, b: 0 } : new T.Color(c); // '@n' = cor n da paleta do boneco; '@n*k' = a mesma, vezes k
 const mM = new T.Matrix4(), mN = new T.Matrix3(), vP = new T.Vector3(), vE = new T.Vector3(), qE = new T.Quaternion(), eE = new T.Euler();
 function despeja(g, m, o, i) { // copia a forma g, transformada por m, para os vetores de o a partir do vértice i
   const n = g.attributes.position.count, p = g.attributes.position, a = g.attributes.normal, b = g.attributes.nsuave; mN.getNormalMatrix(m);
@@ -198,39 +199,51 @@ function peca(geo, mat, x = 0, y = 0, z = 0, borda = true) {
 
 // ---------- peças móveis numa malha só ----------
 // Boneco e arma são desenhados em duas chamadas (cor e contorno): cada vértice sabe a que peça pertence (tipo.x)
-// e a posição de cada peça vai para a placa de vídeo em 'ossos'. tipo.y = cor chapada, sem sombra. tipo.z = contorno (0 sem, 1 normal, 2 junta).
+// e a posição de cada peça vai para a placa de vídeo em 'ossos'. tipo.y = 1: cor chapada, sem sombra; 2 ou mais: tecido + 2, desenhado pela posição na peça (trama). tipo.z = contorno (0 sem, 1 normal, 2 junta).
 const OSSO = `attribute vec3 tipo; uniform vec4 ossos[NOSSOS];
   vec3 noOsso(vec3 p){ int k = int(tipo.x + .5) * 3; vec4 q = vec4(p, 1.); return vec3(dot(ossos[k], q), dot(ossos[k + 1], q), dot(ossos[k + 2], q)); }
   vec3 giraOsso(vec3 n){ int k = int(tipo.x + .5) * 3; vec3 a = ossos[k].xyz, b = ossos[k + 1].xyz, c = ossos[k + 2].xyz; return vec3(dot(cross(b, c), n), dot(cross(c, a), n), dot(cross(a, b), n)); }
 `;
-function juntaPecas(nos) { // nos: peças móveis; o que estiver pendurado nelas e não for outra peça móvel anda junto
+function juntaPecas(nos, tecs = {}) { // tecs: tecido de cada cor da paleta
+  // nos: peças móveis; o que estiver pendurado nelas e não for outra peça móvel anda junto
   const l = [], set = new Set(nos); let n = 0;
   const poe = (m, i, mt) => {
     if (m.isMesh && m.material !== matContorno && m.material !== matJunta) {
       const g = pronta(m.geometry), b = m.children.find(c => c.material === matContorno || c.material === matJunta), t = b ? b.material === matJunta ? 2 : 1 : 0, dupla = m.material.side === T.DoubleSide;
-      l.push([g, mt.clone(), i, m.material, t, false]); n += g.attributes.position.count; if (dupla) { l.push([g, mt.clone(), i, m.material, 0, true]); n += g.attributes.position.count; }
+      l.push([g, mt.clone(), i, m.material, t, false, m.tec]); n += g.attributes.position.count; if (dupla) { l.push([g, mt.clone(), i, m.material, 0, true, m.tec]); n += g.attributes.position.count; }
     }
     for (const c of m.children) if (!set.has(c)) { c.updateMatrix(); poe(c, i, mt.clone().multiply(c.matrix)); }
   };
   nos.forEach((o, i) => poe(o, i, new T.Matrix4()));
-  const o = {}; for (const k of ['position', 'normal', 'nsuave', 'color', 'tipo']) o[k] = new Float32Array(n * 3); let i = 0;
-  for (const [g, m, osso, mat, borda, avesso] of l) {
+  const o = {}; for (const k of ['position', 'normal', 'nsuave', 'color', 'tipo', 'trama']) o[k] = new Float32Array(n * 3); let i = 0;
+  for (const [g, m, osso, mat, borda, avesso, doObjeto] of l) {
+    const tec = doObjeto ?? mat.tec ?? tecs[mat.pal], fio = mat.isMeshBasicMaterial ? 1 : tec === undefined ? 0 : tec + 2, L = nos[osso].comprido || 1;
     const q = despeja(g, m, o, i), cg = mat.vertexColors && g.attributes.color, c = mat.pal ? { r: -mat.pal, g: mat.escuro || 1, b: 0 } : mat.color;
-    for (let j = 0; j < q; j++) { const k = (i + j) * 3; if (cg) o.color.set([cg.getX(j), cg.getY(j), cg.getZ(j)], k); else { o.color[k] = c.r; o.color[k + 1] = c.g; o.color[k + 2] = c.b; } o.tipo[k] = osso; o.tipo[k + 1] = mat.isMeshBasicMaterial ? 1 : 0; o.tipo[k + 2] = borda; }
+    for (let j = 0; j < q; j++) { const k = (i + j) * 3; if (cg) o.color.set([cg.getX(j), cg.getY(j), cg.getZ(j)], k); else { o.color[k] = c.r; o.color[k + 1] = c.g; o.color[k + 2] = c.b; } o.tipo[k] = osso; o.tipo[k + 1] = fio; o.tipo[k + 2] = borda; if (fio > 1) { o.trama[k] = o.position[k]; o.trama[k + 1] = o.position[k + 1] * L; o.trama[k + 2] = o.position[k + 2]; } }
     if (avesso) for (let k = i * 3; k < (i + q) * 3; k += 9) for (const a of Object.values(o)) for (let e = 0; e < 3; e++) { const t = a[k + 3 + e]; a[k + 3 + e] = a[k + 6 + e]; a[k + 6 + e] = t; }
     if (avesso) for (let k = i * 3; k < (i + q) * 3; k++) o.normal[k] *= -1;
     i += q;
   }
   return monta(o);
 }
+// Tecido visto pelos três lados da peça, sem emenda; a palha gira em volta do centro do chapéu.
+const TECIDO = `uniform highp sampler2DArray tecidos; uniform float pinceladas; varying float vAceso; varying vec3 vTrama, vLado;
+  const float VEZES[${VEZES.length}] = float[](${VEZES.map(v => v.toFixed(1)).join(', ')});
+  vec3 tece(vec3 cor) {
+    float k = floor(vAceso - 1.5), e; vec3 p = vTrama * VEZES[int(k)];
+    if (k == ${R.palha}.) { float a = atan(vTrama.x, -vTrama.z), b = atan(-vTrama.x, vTrama.z), v = length(p.xz); vec2 dx = vec2(abs(a) < 1.57 ? dFdx(a) : dFdx(b), 0.) * .955, dy = vec2(abs(a) < 1.57 ? dFdy(a) : dFdy(b), 0.) * .955; dx.y = dFdx(v); dy.y = dFdy(v); e = textureGrad(tecidos, vec3(a * .9549, v, k), dx, dy).r; }
+    else { vec3 w = pow(abs(normalize(vLado)), vec3(5.)); w /= w.x + w.y + w.z; e = texture(tecidos, vec3(p.zy, k)).r * w.x + texture(tecidos, vec3(p.xz, k)).r * w.y + texture(tecidos, vec3(p.xy, k)).r * w.z; }
+    e *= 2.; return cor * (e < 1. ? mix(vec3(.2, .12, .3), vec3(1.), e) : vec3(1.)) + max(0., e - 1.) * (cor * .7 + .12);
+  }
+`;
 class Unido {
   constructor(nos, pais, geo, paleta) {
     this.nos = nos; this.pais = pais; this.v = new Float32Array(nos.length * 12); this.m = nos.map(() => new T.Matrix4()); const N = nos.length * 3, us = { ossos: { value: this.v }, paleta: { value: paleta || Array.from({ length: 8 }, () => new T.Color()) } };
     const mt = this.mat = new T.MeshToonMaterial({ vertexColors: true }); mt.defines = { NOSSOS: N }; mt.customProgramCacheKey = () => 'unido' + N;
     mt.onBeforeCompile = s => {
-      Object.assign(s.uniforms, us);
-      s.vertexShader = OSSO + 'uniform vec3 paleta[8]; varying float vAceso;\n' + s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nif (vColor.r < -.5) vColor.rgb = paleta[int(.5 - vColor.r)] * (vColor.g > .1 ? vColor.g : 1.); vAceso = tipo.y;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = giraOsso(objectNormal);').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = noOsso(transformed);');
-      s.fragmentShader = 'varying float vAceso;\n' + s.fragmentShader.replace('#include <gradientmap_pars_fragment>', RETICULA).replace('#include <opaque_fragment>', 'float aro = 1. - abs(dot(normalize(vViewPosition), normal)); outgoingLight += (diffuseColor.rgb * .55 + .1) * smoothstep(.56, .66, aro) * smoothstep(-.35, .5, normal.y + normal.x * .5);\noutgoingLight = mix(outgoingLight, diffuseColor.rgb, vAceso);\n#include <opaque_fragment>');
+      Object.assign(s.uniforms, us, { tecidos, pinceladas });
+      s.vertexShader = OSSO + 'attribute vec3 trama; uniform vec3 paleta[8]; varying float vAceso; varying vec3 vTrama, vLado;\n' + s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nif (vColor.r < -.5) vColor.rgb = paleta[int(.5 - vColor.r)] * (vColor.g > .1 ? vColor.g : 1.); vAceso = tipo.y; vTrama = trama; vLado = normal;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = giraOsso(objectNormal);').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = noOsso(transformed);');
+      s.fragmentShader = TECIDO + s.fragmentShader.replace('#include <gradientmap_pars_fragment>', RETICULA).replace('#include <color_fragment>', '#include <color_fragment>\nif (vAceso > 1.5 && pinceladas > .5) diffuseColor.rgb = tece(diffuseColor.rgb);').replace('#include <opaque_fragment>', 'float aro = 1. - abs(dot(normalize(vViewPosition), normal)); outgoingLight += (diffuseColor.rgb * .55 + .1) * smoothstep(.56, .66, aro) * smoothstep(-.35, .5, normal.y + normal.x * .5);\noutgoingLight = mix(outgoingLight, diffuseColor.rgb, abs(vAceso - 1.) < .1 ? 1. : 0.);\n#include <opaque_fragment>');
     };
     const mb = new T.ShaderMaterial({ side: T.BackSide, defines: { NOSSOS: N }, uniforms: { ossos: us.ossos, cor: { value: new T.Color(TINTA) } }, fragmentShader: matContorno.fragmentShader, vertexShader: OSSO + `attribute vec3 nsuave;
       void main(){ if (tipo.z < .5) { gl_Position = vec4(2., 2., 2., 1.); return; } vec4 p = modelViewMatrix * vec4(noOsso(position), 1.); vec3 n = giraOsso(nsuave); n = dot(n, n) > 0. ? normalize(normalMatrix * n) : vec3(0.);
@@ -402,8 +415,8 @@ const gomoG = (a, b) => suavizar(gomos(a, b, 1, 3).toNonIndexed()), gBracoG = [g
 const gBraco = [osso(.088, .072), osso(.072, .062), bola(.09, 14)], gJunta = bola(.0725, 14), gPerna = [osso(.108, .088), osso(.088, .078), bola(.11, 14)], gJoelho = bola(.0885, 14);
 const olhoB = new T.MeshBasicMaterial({ color: '#fff' }), olhoP = new T.MeshBasicMaterial({ color: TINTA }), brilho = new T.MeshBasicMaterial({ color: '#fff' });
 const eixoY = V(0, 1, 0), t1 = V(), t2 = V(), t3 = V(), mE = V();
-class Membro { // dois ossos com cotovelo/joelho resolvido por IK
-  constructor(pai, geo, junta, mat, L) { this.L = L; [this.a, this.b, this.j, this.o] = [geo[0], geo[1], junta, geo[2]].map(g => peca(g, mat, 0, 0, 0, matJunta)); pai.add(this.a, this.b, this.j, this.o); }
+class Membro { // dois ossos com cotovelo/joelho resolvido por IK. comprido: tamanho real do osso, que é desenhado com 1 e esticado
+  constructor(pai, geo, junta, mat, L) { this.L = L; [this.a, this.b, this.j, this.o] = [geo[0], geo[1], junta, geo[2]].map(g => peca(g, mat, 0, 0, 0, matJunta)); this.a.comprido = this.b.comprido = L; pai.add(this.a, this.b, this.j, this.o); }
   osso(m, a, b) { t3.subVectors(b, a); const l = t3.length() || .001; m.position.copy(a).addScaledVector(t3, .5); m.scale.set(1, l, 1); m.quaternion.setFromUnitVectors(eixoY, t3.divideScalar(l)); }
   liga(a, b, dobra) { t1.subVectors(b, a); let d = t1.length(); const m = this.L * 2; t1.divideScalar(d || 1); const h = d < m ? Math.sqrt(this.L * this.L - d * d / 4) : 0; t2.copy(dobra).addScaledVector(t1, -dobra.dot(t1)).normalize(); this.j.position.copy(a).addScaledVector(t1, d / 2).addScaledVector(t2, h); this.o.position.copy(a); this.osso(this.a, a, this.j.position); this.osso(this.b, this.j.position, b); }
 }
@@ -496,10 +509,12 @@ export class Boneco {
     for (const s of [-1, 1]) f(caixa(.012, .024, .095, .005), tinta(1), s * .077, .045, -.03, 1, 1, 1, false);
     this.eixo.add(g); return g;
   }
-  setCor(cor) { this.cor = cor; const p = this.paleta; p[1].set(cor); p[2].copy(escurece(cor, .6)); p[7].set(cor).lerp(new T.Color('#ffffff'), .62); p[4].set(['#5566ff', '#3b3650'].includes(cor) ? '#8f8a80' : '#3b4266'); }
-  setVisual(v) { // cabelo + 6 * pele + 30 * corpo
-    this.visual = v; const h = v % 6, c = corpoDe(v), k = this.molde = h + 6 * c, p = this.paleta, P = this.P = CORPOS[c]; this.cabeca.position.y = P.cabY; this.cabeca.scale.setScalar(P.cab); this.bD.L = this.bE.L = P.braco; for (const m of this.pn) m.L = P.perna; this.setCor(this.cor); p[3].set(PELES[peleDe(v)]); p[6].set(['#3f8fd0', '#4fa35a', '#8a5a2c', '#5a3a22', '#7a4a1e'][peleDe(v)]); p[5].set(c ? CAB_RUA[h] : h === 1 ? '#5a3550' : CAB[h]).multiplyScalar(.75);
-    geoCorpo[k] ||= [false, true].map(l => { leve = l; const m = new Boneco('#fff', c, true, h); m.cabelo.add(c ? cabeloRua(h) : fazCabelo(h, '@1')); const g = juntaPecas(m.nos); g.boundingSphere = new T.Sphere(V(0, .8, 0), 1.3); leve = false; return g; }); // de perto e de longe
+  setCor(cor) { this.cor = cor; const p = this.paleta; p[1].set(cor); p[2].copy(escurece(cor, .6)); p[7].set(cor).lerp(new T.Color('#ffffff'), .62); p[4].set(this.P?.calca || (['#5566ff', '#3b3650'].includes(cor) ? '#8f8a80' : '#3b4266')); }
+  setVisual(v) { // cabelo + 6 * pele + 30 * corpo. formas: cabelos que só mudam de cor usam a mesma malha
+    this.visual = v; const c = corpoDe(v), P = this.P = CORPOS[c], h = v % 6 % P.cabelos.length, forma = P.formas ? P.formas[h] : h, k = this.molde = forma + 6 * c, p = this.paleta, olho = P.olho || [.125, .075, .3, .3]; this.setCor(this.cor);
+    this.cabeca.position.y = P.cabY; this.cabeca.scale.setScalar(P.cab); this.bD.L = this.bE.L = P.braco; for (const m of this.pn) m.L = P.perna; this.olhos.forEach((o, i) => { const l = i ? 1 : -1; o.position.set(l * olho[0], olho[1], -olho[2]); o.rotation.y = -l * olho[3]; });
+    p[3].set(PELES[peleDe(v)]); p[6].set(['#3f8fd0', '#4fa35a', '#8a5a2c', '#5a3a22', '#7a4a1e'][peleDe(v)]); if (P.pinta) P.pinta(p, h); else p[5].set(c ? CAB_RUA[h] : h === 1 ? '#5a3550' : CAB[h]).multiplyScalar(.75);
+    geoCorpo[k] ||= [false, true].map(l => { leve = l; let m; if (P.faz) P.faz(m = moldeVazio(P), forma); else { m = new Boneco('#fff', c, true, h); m.cabelo.add(c ? cabeloRua(h) : fazCabelo(h, '@1')); } const g = juntaPecas(m.nos, P.tecidos); g.boundingSphere = new T.Sphere(V(0, .8, 0), 1.3); leve = false; return g; }); // de perto e de longe
     if (this.u) this.detalhe(this.longe); else { this.u = new Unido(this.nos, this.pais, geoCorpo[k][0], this.paleta); this.raiz.add(this.u.malha, this.u.borda); this.u.poe(); }
   }
   detalhe(longe) { this.longe = longe; this.u.malha.geometry = this.u.borda.geometry = geoCorpo[this.molde][longe ? 1 : 0]; }
@@ -558,3 +573,11 @@ export class Boneco {
     this.suporte.position.copy(e.position); this.suporte.quaternion.copy(e.quaternion); this.u.poe();
   }
 }
+
+// ---------- os outros personagens ----------
+function moldeVazio(P) { // boneco só com cabeça, olhos e membros, para o personagem ser montado por cima
+  const m = new Boneco('#fff', 1, true, 2), fica = new Set([...m.pontas, ...m.olhos, ...m.sobr, m.cabelo]), rosto = m.cabeca.children[0]; if (!P.semRosto) fica.add(rosto);
+  for (const o of [...m.cabeca.children]) if (!fica.has(o)) m.cabeca.remove(o); for (const o of [...m.corpo.children]) if (o !== m.cabeca) m.corpo.remove(o); for (const g of m.pes) g.clear(); for (const o of m.olhos) if (!P.palpebra) o.remove(o.children.at(-1));
+  m.bD.a.comprido = m.bD.b.comprido = m.bE.a.comprido = m.bE.b.comprido = P.braco; for (const p of m.pn) p.a.comprido = p.b.comprido = P.perna; return m;
+}
+CORPOS.push(...criaTurma({ T, R, toon, tinta, peca, matJunta, matContorno, matOuro, matTenis, matPreto, brilho, bola, tubo, rosca, caixa, mecha, gomos, osso, Pecas, pano, raioT, naBola, pronta, fino: () => leve }));

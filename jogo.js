@@ -6,13 +6,13 @@ import * as Hud from './hud.js';
 import { SemRede, SalaClaude, SalaMista } from './rede.js';
 
 const $ = i => document.getElementById(i), PI = Math.PI, rnd = (a, b) => a + Math.random() * (b - a), lim = (v, a, b) => Math.max(a, Math.min(b, v));
-const TESTE = location.hash === '#teste', META = 15, VOLTA = 3.2, MAXBOTS = 7, VERSAO = 9, RAIO = .4, ALT = 1.5, OLHO = 1.32, VEL = 6.8, LX = 47 * M.C, LZ = 30 * M.C; // LX, LZ: maior mapa que a rede aceita, em metros
+const TESTE = location.hash === '#teste', META = 15, VOLTA = 3.2, MAXBOTS = 7, VERSAO = 10, RAIO = .4, ALT = 1.5, OLHO = 1.32, VEL = 6.8, LX = 47 * M.C, LZ = 30 * M.C; // LX, LZ: maior mapa que a rede aceita, em metros
 const EU = Math.random().toString(36).slice(2, 9).padEnd(7, '0');
 const NOMES = ['Parafuso', 'Dona Fusível', 'Capitão Miojo', 'Tia Marte', 'Robô Zé', 'Pão de Queijo', 'Pixelino', 'Seu Cometa'];
 const guarda = (k, v) => { try { if (v === undefined) return localStorage.getItem('nave.' + k); localStorage.setItem('nave.' + k, v); } catch (e) { return null; } };
 const cfg = {
   nome: guarda('nome') || 'Tripulante ' + Math.floor(rnd(10, 99)), modo: guarda('modo') === '1' ? 1 : 0, cor: lim(+(guarda('cor') ?? 5) || 0, 0, CORES.length - 1),
-  visual: lim(+(guarda('visual') ?? 6) || 0, 0, 59) | 0, sens: +(guarda('sens') || 1) || 1, direto: guarda('direto') !== '0', nbots: lim(+(guarda('nbots') ?? 4) || 0, 0, 7) | 0, cheia: guarda('cheia') !== '0', suave: guarda('suave') === '1', quali: lim(+(guarda('quali') || 0) || 0, 0, 3) | 0, armas: [1, 0, 5], mapa: lim(+(guarda('mapa') || 0) || 0, 0, M.MAPAS.length - 1) | 0, nivel: lim(+(guarda('nivel') || 0) || 0, 0, 3) | 0
+  visual: lim(+(guarda('visual') ?? 6) || 0, 0, 30 * CORPOS.length - 1) | 0, sens: +(guarda('sens') || 1) || 1, direto: guarda('direto') !== '0', nbots: lim(+(guarda('nbots') ?? 4) || 0, 0, 7) | 0, cheia: guarda('cheia') !== '0', suave: guarda('suave') === '1', quali: lim(+(guarda('quali') || 0) || 0, 0, 3) | 0, armas: [1, 0, 5], mapa: lim(+(guarda('mapa') || 0) || 0, 0, M.MAPAS.length - 1) | 0, nivel: lim(+(guarda('nivel') || 0) || 0, 0, 3) | 0
 };
 // robôs: fração do dano, reação (s), erro de mira, giro (rad/s), pausa entre rajadas, passo, alcance da visão (m)
 const NIVEIS = [
@@ -95,7 +95,7 @@ class Ent {
     Object.assign(this, { kit: [1, 0, 5], id, meu, nome, cor, visual, x: 49, y: 0, z: 17, vx: 0, vy: 0, vz: 0, yaw: 0, pit: 0, hp: 100, w: 1, mun: ARMAS.map(a => a.pente), prox: 0, rec: 0, k: 0, d: 0, morto: 0, prot: 0, chao: true, danca: false, tiro: 0, dor: 0, levou: -99, atirou: -99, duto: 0, corre: false, desliza: false, agacha: false, deslAte: 0, deslPode: 0, po: 0, vel: 0, frente: 0, lado: 0, snaps: [], passo: 0, time: 0, corT: cor, usa: false, milho: 0, avental: 0, luva: false, pip: [0, 0], cego: 0 });
     this.b = new Boneco(CORES[cor], visual); this.b.setArma(1); cena.add(this.b.raiz);
     this.sombra = new T.Mesh(gSombra, mSombra); cena.add(this.sombra);
-    if (id !== EU + '.0') { this.tag = new T.Sprite(new T.SpriteMaterial({ map: texto(nome, '#ffffff', 12), depthWrite: false })); this.tag.scale.set(.26 * this.tag.material.map.razao, .26, 1); this.tag.position.y = corpoDe(visual) ? 2.1 : 1.98; this.b.raiz.add(this.tag); }
+    if (id !== EU + '.0') { this.tag = new T.Sprite(new T.SpriteMaterial({ map: texto(nome, '#ffffff', 12), depthWrite: false })); this.tag.scale.set(.26 * this.tag.material.map.razao, .26, 1); this.tag.position.y = corpoDe(visual) ? 2.12 : 1.98; this.b.raiz.add(this.tag); }
     ents.set(id, this);
   }
   some() { cena.remove(this.b.raiz, this.sombra); this.b.some(); this.tag?.material.dispose(); ents.delete(this.id); }
@@ -524,7 +524,7 @@ function recebe() {
     const tem = new Set(), info = new Map((Array.isArray(s.m) ? s.m : []).slice(0, 8).filter(Array.isArray).map(m => [m[0], m]));
     for (const e of (Array.isArray(s.e) ? s.e : []).slice(0, 8)) {
       if (!Array.isArray(e)) continue; const id = s.i + '.' + nu(e[0], 0, 99), m = info.get(e[0]) || []; tem.add(id); let o = ents.get(id);
-      const nome = String(m[1] || 'Alguém').slice(0, 14), cor = nu(m[2], 0, CORES.length - 1) | 0, ch = nu(m[3], 0, 59) | 0;
+      const nome = String(m[1] || 'Alguém').slice(0, 14), cor = nu(m[2], 0, CORES.length - 1) | 0, ch = nu(m[3], 0, 30 * CORPOS.length - 1) | 0;
       if (o && (o.nome !== nome || o.cor !== cor || o.visual !== ch)) { o.some(); o = null; } if (!o) o = new Ent(id, false, nome, cor, ch); poeTime(o, m[4] === 1 ? 1 : 0);
       const f = e[6] | 0, us = o.snaps[o.snaps.length - 1]; o.atraso = p.atraso; o.alvoAtraso = p.alvoAtraso; if (!us || quando > us.t) o.snaps.push({ f, t: quando, x: nu(e[1], 0, LX), y: nu(e[2], 0, 20), z: nu(e[3], 0, LZ), yaw: nu(e[4], -7, 7), pit: nu(e[5], -1.6, 1.6) }); if (o.snaps.length > 20) o.snaps.shift();
       o.usa = !!(f & 256); if (f & 8) o.rec ||= relogio + ARMAS[o.w].rec; else o.rec = 0; o.prot = f & 16 ? relogio + .3 : 0; if (f & 4) { o.morto ||= relogio; } else if (o.morto && relogio - o.morto > .5) { o.morto = 0; o.snaps.splice(0, o.snaps.length - 1); }
@@ -567,7 +567,7 @@ let nb = 0;
 function ajustaBots() { // só um jogador (o de menor código) controla os robôs
   const at = [...pares].filter(([, p]) => p.a).map(([i]) => i), lider = at.every(i => EU < i), meus = [...ents.values()].filter(e => e.bot), q = lider ? conf.n : 0;
   while (meus.length > q) meus.pop().some();
-  while (meus.length < q) { const us = [...ents.values()].map(e => e.nome), nm = NOMES.filter(n => !us.includes(n)), cs = CORES.map((_, i) => i).filter(i => ![...ents.values()].some(e => e.cor === i)); const e = new Ent(EU + '.' + (1 + nb++ % 90), true, nm[Math.floor(rnd(0, nm.length))] || 'Robô', cs[Math.floor(rnd(0, cs.length))] ?? 0, Math.floor(rnd(0, 60))); e.bot = true; if (modoB()) { e.time = -1; poeTime(e, doTime(0).length > doTime(1).length ? 1 : 0); } nasce(e); if (modoB()) { equipa(e, true); if (pl && pl.f) espera(e); } meus.push(e); }
+  while (meus.length < q) { const us = [...ents.values()].map(e => e.nome), nm = NOMES.filter(n => !us.includes(n)), cs = CORES.map((_, i) => i).filter(i => ![...ents.values()].some(e => e.cor === i)); const e = new Ent(EU + '.' + (1 + nb++ % 90), true, nm[Math.floor(rnd(0, nm.length))] || 'Robô', cs[Math.floor(rnd(0, cs.length))] ?? 0, Math.floor(rnd(0, 30 * CORPOS.length))); e.bot = true; if (modoB()) { e.time = -1; poeTime(e, doTime(0).length > doTime(1).length ? 1 : 0); } nasce(e); if (modoB()) { equipa(e, true); if (pl && pl.f) espera(e); } meus.push(e); }
 }
 setInterval(() => { if (jogando) rede.publica(estado()); }, 70); setInterval(() => { if (!jogando) rede.publica(estado()); }, 700);
 
@@ -855,8 +855,8 @@ function hudBomba() {
 
 // ---------- arma na mão ----------
 const vm = new T.Group(); cena2.add(vm); let vmArma = null, vmN = -1, coice = 0, subida = 0, sobe = 1; const balanco = { x: 0, y: 0 };
-const braco = () => { const v = eu ? visto().visual : cfg.visual, puffer = corpoDe(v), cr = corMao(), c2 = new T.Color(cr).multiplyScalar(.6), c3 = new T.Color(cr).lerp(new T.Color('#ffffff'), .62), pele = PELES[peleDe(v)], p = new Pecas().add(bola(.056, 16), pele, 0, 0, 0, 0, 0, 0, 1, .95, 1.15).add(tubo(.062, .055), c2, 0, -.025, .06, PI / 2 + .5).add(tubo(.062, .9, .11), cr, 0, -.24, .45, PI / 2 + .5);
-  for (let i = 0; i < 4; i++) p.add(bola(.0195, 10), pele, -.043 + i * .0285, .012 - Math.abs(i - 1.5) * .006, -.052 + Math.abs(i - 1.5) * .007, .5, 0, 0, .8, 1.5, 1.15); if (puffer) p.add(gomos(.06, .108, .9, 7, .014, 20), cr, 0, -.24, .45, PI / 2 + .5); else for (const y of [.16, .23]) p.add(tubo(.0665 + y * .05, .03, .0685 + y * .05, 20), c3, 0, -.012 - y * .479, .0 + y * .878 + .03, PI / 2 + .5); return p.malha(); }; // dedos e listras da manga
+const braco = () => { const v = eu ? visto().visual : cfg.visual, corpo = CORPOS[corpoDe(v)], cr = corMao(), c2 = new T.Color(cr).multiplyScalar(.6), c3 = new T.Color(cr).lerp(new T.Color('#ffffff'), .62), pele = corpo.mao || PELES[peleDe(v)], p = new Pecas().add(bola(.056, 16), pele, 0, 0, 0, 0, 0, 0, 1, .95, 1.15); if (!corpo.manga) p.add(tubo(.062, .055), c2, 0, -.025, .06, PI / 2 + .5).add(tubo(.062, .9, .11), cr, 0, -.24, .45, PI / 2 + .5);
+  for (let i = 0; i < 4; i++) p.add(bola(.0195, 10), pele, -.043 + i * .0285, .012 - Math.abs(i - 1.5) * .006, -.052 + Math.abs(i - 1.5) * .007, .5, 0, 0, .8, 1.5, 1.15); const naManga = (g, c) => p.add(g, c, 0, -.24, .45, PI / 2 + .5); if (corpo.manga) corpo.manga(naManga, { cr, c2, c3 }); else if (corpo === CORPOS[1]) p.add(gomos(.06, .108, .9, 7, .014, 20), cr, 0, -.24, .45, PI / 2 + .5); else for (const y of [.16, .23]) p.add(tubo(.0665 + y * .05, .03, .0685 + y * .05, 20), c3, 0, -.012 - y * .479, .0 + y * .878 + .03, PI / 2 + .5); return p.malha(); }; // dedos e listras da manga
 // depois de morrer, 'olhado' é o jogador por cujos olhos se vê; no modo bomba só gente do próprio time
 let olhado = null, antesDele = null; const visto = () => olhado || eu, mirando = e => e === eu ? zoom : e.meu ? !!(e.bot && e.alvo && ARMAS[e.w].luneta && !e.rec) : !!e.zoom;
 const assistiveis = () => [...ents.values()].filter(e => e !== eu && !e.morto && (!modoB() || e.time === eu.time)).sort((a, b) => a.id < b.id ? -1 : 1);
@@ -991,14 +991,15 @@ function hud(dt) {
 
 // ---------- menu ----------
 const modelo = new Boneco(CORES[cfg.cor], cfg.visual); modelo.setArma(cfg.armas[0]); modelo.raiz.position.set(26.25, 1.18, 37.5); cena.add(modelo.raiz);
-const figur = [[43.2, 0, 11.2, 5, 2, 0], [54.5, 0, 9.9, 7, 36, 2], [46.2, 0, 7.4, 3, 1, 4]].map(([x, y, z, c, h, w]) => { const b = new Boneco(CORES[c], h); b.setArma(w); b.raiz.position.set((x - 28) * 1.25, y, (z + 18) * 1.25); b.raiz.rotation.y = rnd(2.6, 3.7); cena.add(b.raiz); return b; });
+const figur = [[43.2, 0, 11.2, 5, 2, 0], [54.5, 0, 9.9, 7, 126, 2], [46.2, 0, 7.4, 3, 96, 4]].map(([x, y, z, c, h, w]) => { const b = new Boneco(CORES[c], h); b.setArma(w); b.raiz.position.set((x - 28) * 1.25, y, (z + 18) * 1.25); b.raiz.rotation.y = rnd(2.6, 3.7); cena.add(b.raiz); return b; });
 $('nome').value = cfg.nome; $('nome').addEventListener('input', () => { cfg.nome = $('nome').value.trim().slice(0, 14) || 'Tripulante'; guarda('nome', cfg.nome); });
 $('cores').append(...CORES.map((c, i) => { const b = document.createElement('button'); b.style.background = c; b.setAttribute('aria-label', 'Cor ' + (i + 1)); b.onclick = () => { cfg.cor = i; guarda('cor', i); modelo.setCor(c); modelo.amassa = 1; pinta(); }; return b; }));
 const visual = (c, p, k = corpoDe(cfg.visual)) => { cfg.visual = c + 6 * p + 30 * k; guarda('visual', cfg.visual); modelo.setVisual(cfg.visual); modelo.amassa = 1; pinta(); };
 $('peles').append(...PELES.map((c, i) => { const b = document.createElement('button'); b.style.background = c; b.setAttribute('aria-label', 'Pele ' + (i + 1)); b.onclick = () => visual(cfg.visual % 6, i); return b; }));
 $('corpos').append(...CORPOS.map((c, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = c.nome; b.onclick = () => { if (i !== corpoDe(cfg.visual)) visual(0, peleDe(cfg.visual), i); }; return b; }));
-const pinta = () => { [...$('cores').children].forEach((b, i) => b.setAttribute('aria-pressed', i === cfg.cor)); $('chn').textContent = CORPOS[corpoDe(cfg.visual)].cabelos[cfg.visual % 6]; [...$('corpos').children].forEach((b, i) => b.setAttribute('aria-pressed', i === corpoDe(cfg.visual))); [...$('peles').children].forEach((b, i) => b.setAttribute('aria-pressed', i === peleDe(cfg.visual))); };
-for (const [b, d] of [['cha', 5], ['chp', 1]]) $(b).onclick = () => visual((cfg.visual % 6 + d) % 6, peleDe(cfg.visual));
+const opcoes = () => CORPOS[corpoDe(cfg.visual)].cabelos;
+const pinta = () => { [...$('cores').children].forEach((b, i) => b.setAttribute('aria-pressed', i === cfg.cor)); $('chn').textContent = opcoes()[cfg.visual % 6 % opcoes().length]; $('peles').hidden = !!CORPOS[corpoDe(cfg.visual)].semPele; [...$('corpos').children].forEach((b, i) => b.setAttribute('aria-pressed', i === corpoDe(cfg.visual))); [...$('peles').children].forEach((b, i) => b.setAttribute('aria-pressed', i === peleDe(cfg.visual))); };
+for (const [b, d] of [['cha', -1], ['chp', 1]]) $(b).onclick = () => visual((cfg.visual % 6 + d + opcoes().length) % opcoes().length, peleDe(cfg.visual));
 pinta(); if (matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches) $('toque').hidden = false;
 function entra(em) { // em: uma partida da lista; sem ela, cria uma nova
   if (jogando) return;
@@ -1183,7 +1184,7 @@ function contornoPerto() { for (const b of grupos[mapa].bordas) { const e = b.us
 // Mostra uma vez, atrás do menu, tudo que pode aparecer no jogo. A placa de vídeo prepara cada coisa agora, e não no meio de um tiroteio.
 function aquece() {
   const extra = [comContorno(gGranada), ...gPip.map(comContorno)], sp = new T.Sprite(new T.SpriteMaterial({ map: texto('PUF!', '#ffd23f'), depthWrite: false })); cena.add(...extra, sp); for (const a of ARMAS) if (!a.faca) texto(a.fala, a.cor); for (const [t, c] of [['CABUM!', '#ff9d3c'], ['PLIM!', '#fff3b0'], ['POC POC POC!', '#fff0cf']]) texto(t, c); for (const x of texs.values()) render.initTexture(x);
-  for (let i = 0; i < 3; i++) { const m = comContorno(gFum); cena.add(m); livresF.push(m); } ARMAS.forEach((_, i) => { if (i !== 5) guardadas[i].push(armaNoChao(i)); armasVM[i] ||= fazArma(i); }); for (let h = 0; h < 6; h++) CORPOS.forEach((_, c) => modelo.setVisual(h + 30 * c)); modelo.setVisual(cfg.visual); vm.add(...armasVM, ...parDeBracos());
+  for (let i = 0; i < 3; i++) { const m = comContorno(gFum); cena.add(m); livresF.push(m); } ARMAS.forEach((_, i) => { if (i !== 5) guardadas[i].push(armaNoChao(i)); armasVM[i] ||= fazArma(i); }); CORPOS.forEach((p, c) => p.cabelos.forEach((_, h) => modelo.setVisual(h + 30 * c))); modelo.setVisual(cfg.visual); vm.add(...armasVM, ...parDeBracos());
   const era = []; for (const c of [cena, cena2]) c.traverse(o => { era.push([o, o.visible, o.frustumCulled]); if (!grupos.includes(o)) o.visible = true; o.frustumCulled = false; });
   render.setPixelRatio(1); render.setSize(160, 90, false); for (const k of [2, 1, 0]) { poeMapa(k); render.shadowMap.needsUpdate = true; render.clear(); render.render(cena, cam); } render.clearDepth(); render.render(cena2, cam2);
   for (const [o, v, f] of era) { if (!grupos.includes(o)) o.visible = v; o.frustumCulled = f; } for (const l of guardadas) for (const g of l) g.visible = false; for (const m of livresF) m.visible = false; cena.remove(...extra, sp); vm.clear(); vmN = -1; l1 = null;
