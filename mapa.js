@@ -66,6 +66,35 @@ export function constroi(raiz) { // desenha nas medidas-base e depois aumenta tu
   const cena = new T.Group(), ceuG = new T.Group(); cena.scale.set(LARGO, 1, LARGO); ceuG.scale.setScalar(LARGO); raiz.add(cena, ceuG); desenha(cena, ceuG);
   for (const s of solidos) { for (const k of ['x0', 'x1', 'z0', 'z1', 'cx', 'cz', 'r']) if (k in s) s[k] *= LARGO; s.y0 = alto(s.y0); s.y1 = alto(s.y1); }
   for (const l of [atual.kits, atual.dutos, atual.sitios]) for (const o of l) { o.x *= LARGO; o.z *= LARGO; if (o.r) o.r *= 1.12; }
+  recorta(cena);
+}
+// O que se anda é resolvido pelos sólidos, que são simples e um pouco folgados. O tiro e a visão seguem o DESENHO:
+// cada sólido guarda os triângulos desenhados dentro dele (s.tri), e onde não há triângulo o tiro passa pela fresta.
+const FOLGA = .25, miolos = []; // o desenho pode sair um pouco do sólido
+function recorta(cena) {
+  cena.updateWorldMatrix(true, true); const l = solidos.map(() => []), dentro = solidos.map(s => s.r ? [s.cx - s.r, s.cx + s.r, s.cz - s.r, s.cz + s.r] : [s.x0, s.x1, s.z0, s.z1]), v = [new T.Vector3(), new T.Vector3(), new T.Vector3()], n = new T.Vector3(), e = new T.Vector3(), [A, B, D] = v;
+  const quais = Array.from({ length: W * H }, () => []), cel = (x, m) => Math.max(0, Math.min(m - 1, Math.floor(x / C)));
+  dentro.forEach(([a, b, c, d], k) => { for (let j = cel(c - FOLGA, H); j <= cel(d + FOLGA, H); j++) for (let i = cel(a - FOLGA, W); i <= cel(b + FOLGA, W); i++) quais[j * W + i].push(k); });
+  const visto = new Set(), marca = new Int32Array(solidos.length).fill(-1); let t = 0;
+  const le = o => {
+    if (!o.isMesh || o.geometry.userData.mexe || visto.has(o.geometry)) return; visto.add(o.geometry); // o contorno usa a mesma forma da peça
+    const p = o.geometry.attributes.position, ix = o.geometry.index, total = ix ? ix.count : p.count;
+    for (let i = 0; i < total; i += 3, t++) {
+      for (let q = 0; q < 3; q++) v[q].fromBufferAttribute(p, ix ? ix.getX(i + q) : i + q).applyMatrix4(o.matrixWorld);
+      const x0 = Math.min(A.x, B.x, D.x), x1 = Math.max(A.x, B.x, D.x), y0 = Math.min(A.y, B.y, D.y), y1 = Math.max(A.y, B.y, D.y), z0 = Math.min(A.z, B.z, D.z), z1 = Math.max(A.z, B.z, D.z);
+      if (y1 < .02 || x1 < 0 || z1 < 0 || x0 > W * C || z0 > H * C) continue;
+      n.subVectors(B, A).cross(e.subVectors(D, A)); if (n.lengthSq() < 1e-14) continue; const d = n.dot(A);
+      for (let j = cel(z0, H); j <= cel(z1, H); j++) for (let i2 = cel(x0, W); i2 <= cel(x1, W); i2++) for (const k of quais[j * W + i2]) {
+        if (marca[k] === t) continue; marca[k] = t; const s = solidos[k], [a, b, c, f] = dentro[k], F = FOLGA;
+        if (x1 < a - F || x0 > b + F || z1 < c - F || z0 > f + F || y1 < s.y0 - F || y0 > s.y1 + F) continue;
+        const h = (b - a) / 2 + F, g = (s.y1 - s.y0) / 2 + F, w = (f - c) / 2 + F; // o plano do triângulo passa pela caixa?
+        if (Math.abs(n.x * (a + b) / 2 + n.y * (s.y0 + s.y1) / 2 + n.z * (c + f) / 2 - d) > Math.abs(n.x) * h + Math.abs(n.y) * g + Math.abs(n.z) * w) continue;
+        l[k].push(A.x, A.y, A.z, B.x - A.x, B.y - A.y, B.z - A.z, D.x - A.x, D.y - A.y, D.z - A.z);
+      }
+    }
+  };
+  cena.traverse(le); for (const o of miolos.splice(0)) { o.updateMatrixWorld(); le(o); }
+  solidos.forEach((s, k) => { s.tri = new Float32Array(l[k]); });
 }
 function desenha(cena, ceuG) { // ceuG: astros, nuvens e céu, que crescem por igual
   preparaEstampas(); const luzes = [], murais = [], ocupado = []; // luzes no chão: [x, z, raio, cor, força]; murais: trechos de parede livres; ocupado: onde já há tela
@@ -217,9 +246,9 @@ function desenha(cena, ceuG) { // ceuG: astros, nuvens e céu, que crescem por i
 
   // ---- peças que se mexem ----
   const nuc = new T.Mesh(tubo(.85, 2.6, .85, 20), new T.MeshBasicMaterial({ color: '#7df4ff' })); const nu = leva(13, 6.4, 30), ho = leva(7, 61, 36), cr = leva(4, 73, 48); nuc.position.set(nu.x, 1.85, nu.z); cena.add(nuc);
-  const an = [0, 1, 2].map(i => { const p = new Pecas().add(rosca(1.15, .1, 28), '#ffd23f').malha(); p.rotation.x = PI / 2; p.position.set(nu.x, 1 + i * .7, nu.z); cena.add(p); return p; });
+  const an = [0, 1, 2].map(i => { const p = new Pecas().add(rosca(1.15, .1, 28), '#ffd23f').malha(); p.rotation.x = PI / 2; p.position.set(nu.x, 1 + i * .7, nu.z); p.geometry.userData.mexe = true; cena.add(p); return p; });
   const holo = new T.Mesh(new T.IcosahedronGeometry(.55, 0), new T.MeshBasicMaterial({ color: '#6fe9ff', wireframe: true })); holo.position.set(ho.x * LARGO, 1.85, ho.z * LARGO); cena.parent.add(holo);
-  const esc = new Pecas().add(new T.OctahedronGeometry(.6), '#ffd23f').malha(); esc.position.set(cr.x * LARGO, 1.7, cr.z * LARGO); cena.parent.add(esc);
+  const esc = new Pecas().add(new T.OctahedronGeometry(.6), '#ffd23f').malha(); esc.position.set(cr.x * LARGO, 1.7, cr.z * LARGO); cena.parent.add(esc); const miolo = new T.Mesh(new T.SphereGeometry(.48, 10, 8)); miolo.position.set(cr.x * LARGO, 1.75, cr.z * LARGO); miolos.push(miolo); // o cristal gira: para o tiro vale um miolo parado, igual para todos
   animados.push(t => { tempo.value = t; an.forEach((a, i) => { a.position.y = 1.7 + Math.sin(t * 1.6 + i * 2.1) * .75; a.scale.setScalar(1 + Math.sin(t * 3 + i) * .05); }); nuc.material.color.setHSL(.51, 1, .68 + Math.sin(t * 5) * .08); holo.rotation.y = t; holo.rotation.x = t * .6; esc.rotation.y = t * 1.4; esc.position.y = 1.75 + Math.sin(t * 2) * .15; });
 
   // ---- espaço ----
@@ -291,7 +320,20 @@ export function alturaChao(x, z, y, r) {
   }
   return h;
 }
-export function raio(ox, oy, oz, dx, dy, dz, max) { // distância até bater no mapa
+function fura(s, ox, oy, oz, dx, dy, dz, max) { // primeiro ponto do desenho deste sólido no caminho do tiro
+  const F = FOLGA, [x0, x1, z0, z1] = s.r ? [s.cx - s.r, s.cx + s.r, s.cz - s.r, s.cz + s.r] : [s.x0, s.x1, s.z0, s.z1], ix = 1 / (dx || 1e-9), iy = 1 / (dy || 1e-9), iz = 1 / (dz || 1e-9);
+  const a1 = (x0 - F - ox) * ix, a2 = (x1 + F - ox) * ix, b1 = (s.y0 - F - oy) * iy, b2 = (s.y1 + F - oy) * iy, c1 = (z0 - F - oz) * iz, c2 = (z1 + F - oz) * iz;
+  const de = Math.max(0, Math.min(a1, a2), Math.min(b1, b2), Math.min(c1, c2)); let t = Math.min(max, Math.max(a1, a2), Math.max(b1, b2), Math.max(c1, c2)), bateu = false; const v = s.tri;
+  for (let i = 0; i < v.length; i += 9) {
+    const ax = v[i + 3], ay = v[i + 4], az = v[i + 5], bx = v[i + 6], by = v[i + 7], bz = v[i + 8], px = dy * bz - dz * by, py = dz * bx - dx * bz, pz = dx * by - dy * bx, D = ax * px + ay * py + az * pz; if (D > -1e-12 && D < 1e-12) continue;
+    const q = 1 / D, x = ox - v[i], y = oy - v[i + 1], z = oz - v[i + 2], u = (x * px + y * py + z * pz) * q; if (u < -1e-5 || u > 1.00001) continue;
+    const X = y * az - z * ay, Y = z * ax - x * az, Z = x * ay - y * ax, w = (dx * X + dy * Y + dz * Z) * q; if (w < -1e-5 || u + w > 1.00001) continue;
+    const k = (bx * X + by * Y + bz * Z) * q; if (k >= de && k < t) { t = k; bateu = true; }
+  }
+  return bateu ? t : 1e9;
+}
+// distância até bater no mapa. tiro: segue o desenho e passa pelas frestas; sem ele, vale o sólido inteiro (câmera e coisas jogadas)
+export function raio(ox, oy, oz, dx, dy, dz, max, tiro = false) {
   let t = max;
   if (dy < 0) t = Math.min(t, -oy / dy);
   let cx = Math.floor(ox / C), cz = Math.floor(oz / C); const sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1;
@@ -313,11 +355,11 @@ export function raio(ox, oy, oz, dx, dy, dz, max) { // distância até bater no 
       a = Math.max(Math.min(a1, a2), Math.min(b1, b2)); b = Math.min(Math.max(a1, a2), Math.max(b1, b2));
     }
     const iy = 1 / (dy || 1e-9), y1 = (s.y0 - oy) * iy, y2 = (s.y1 - oy) * iy; a = Math.max(a, Math.min(y1, y2)); b = Math.min(b, Math.max(y1, y2));
-    if (b >= Math.max(a, 0) && a >= 0 && a < t) t = a;
+    if (b >= Math.max(a, 0) && (a >= 0 || tiro) && a < t) t = tiro ? Math.min(t, fura(s, ox, oy, oz, dx, dy, dz, t)) : a;
   }
   return t;
 }
-export const ve = (a, b) => { const x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, d = Math.hypot(x, y, z) || 1; return raio(a.x, a.y, a.z, x / d, y / d, z / d, d) >= d - .01; };
+export const ve = (a, b) => { const x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, d = Math.hypot(x, y, z) || 1; return raio(a.x, a.y, a.z, x / d, y / d, z / d, d, true) >= d - .01; };
 
 // ---------- caminhos dos robôs (malha de meia célula) ----------
 const G2 = C / 2;

@@ -6,7 +6,7 @@ import * as Hud from './hud.js';
 import { SemRede, SalaClaude, SalaMista } from './rede.js';
 
 const $ = i => document.getElementById(i), PI = Math.PI, rnd = (a, b) => a + Math.random() * (b - a), lim = (v, a, b) => Math.max(a, Math.min(b, v));
-const TESTE = location.hash === '#teste', META = 15, VOLTA = 3.2, MAXBOTS = 7, VERSAO = 11, RAIO = .4, ALT = 1.5, OLHO = 1.32, VEL = 6.8, LX = 47 * M.C, LZ = 30 * M.C; // LX, LZ: maior mapa que a rede aceita, em metros
+const TESTE = location.hash === '#teste', META = 15, VOLTA = 3.2, MAXBOTS = 7, VERSAO = 12, RAIO = .4, ALT = 1.5, OLHO = 1.32, VEL = 6.8, LX = 47 * M.C, LZ = 30 * M.C; // LX, LZ: maior mapa que a rede aceita, em metros
 const EU = Math.random().toString(36).slice(2, 9).padEnd(7, '0');
 const NOMES = ['Parafuso', 'Dona Fusível', 'Capitão Miojo', 'Tia Marte', 'Robô Zé', 'Pão de Queijo', 'Pixelino', 'Seu Cometa'];
 const guarda = (k, v) => { try { if (v === undefined) return localStorage.getItem('nave.' + k); localStorage.setItem('nave.' + k, v); } catch (e) { return null; } };
@@ -138,7 +138,7 @@ function capsula(ox, oy, oz, dx, dy, dz, p) { // raio contra cápsula, no espaç
   return Math.min(t, esfera(ax, ay, az, dx, dy, dz, r), esfera(ox - p[3], oy - p[4], oz - p[5], dx, dy, dz, r));
 }
 function mira(quem, o, d, max) {
-  let t = M.raio(o.x, o.y, o.z, d.x, d.y, d.z, max), alvo = null, cab = false, vital = false; const fim = t; // vital: pegou na cabeça ou no tronco; o braço só conta como tronco quando está na frente do miolo do corpo
+  let t = M.raio(o.x, o.y, o.z, d.x, d.y, d.z, max, true), alvo = null, cab = false, vital = false; const fim = t; // vital: pegou na cabeça ou no tronco; o braço só conta como tronco quando está na frente do miolo do corpo
   for (const e of ents.values()) {
     if (e === quem || e.morto) continue;
     const x = o.x - e.x, y = o.y - e.y, z = o.z - e.z; if (esfera(x, y - .8, z, d.x, d.y, d.z, 1.5) > t) continue;
