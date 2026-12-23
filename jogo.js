@@ -7,7 +7,7 @@ import * as Mira from './mira.js';
 import { SemRede, SalaClaude, SalaMista } from './rede.js';
 
 const $ = i => document.getElementById(i), PI = Math.PI, rnd = (a, b) => a + Math.random() * (b - a), lim = (v, a, b) => Math.max(a, Math.min(b, v));
-const TESTE = location.hash === '#teste', META = 15, VOLTA = 3.2, MAXBOTS = 7, VERSAO = 13, RAIO = .4, ALT = 1.5, OLHO = 1.32, VEL = 6.8, LX = 47 * M.C, LZ = 30 * M.C; // LX, LZ: maior mapa que a rede aceita, em metros
+const TESTE = location.hash === '#teste', META = 15, VOLTA = 3.2, MAXBOTS = 7, VERSAO = 14, RAIO = .4, ALT = 1.5, OLHO = 1.32, VEL = 6.8, LX = 47 * M.C, LZ = 30 * M.C; // LX, LZ: maior mapa que a rede aceita, em metros
 const EU = Math.random().toString(36).slice(2, 9).padEnd(7, '0');
 const NOMES = ['Parafuso', 'Dona Fusível', 'Capitão Miojo', 'Tia Marte', 'Robô Zé', 'Pão de Queijo', 'Pixelino', 'Seu Cometa'];
 const guarda = (k, v) => { try { if (v === undefined) return localStorage.getItem('nave.' + k); localStorage.setItem('nave.' + k, v); } catch (e) { return null; } };
@@ -475,8 +475,9 @@ let kits = [];
 let mapa = -1, voto = null; const grupos = [], minis = [];
 const vence = (a, b) => a.v !== b.v ? a.v > b.v : a.t !== b.t ? a.t < b.t : a.q < b.q;
 // partida em que estou; todas as partidas de um mesmo link passam pela mesma sala de rede
-let partida = null, conf = { n: 0, nivel: 0, v: 0, t: 0, q: EU };
-const lerConf = c => Array.isArray(c) ? { n: nu(c[0], 0, MAXBOTS) | 0, nivel: nu(c[1], 0, NIVEIS.length - 1) | 0, v: nu(c[2], 0, 1e6), t: nu(c[3], 0, 1e14), q: String(c[4]).slice(0, 12) } : null;
+let partida = null, conf = { n: 0, nivel: 0, v: 0, t: 0, q: EU, p: null }; // conf.p: bots de cada time, quando alguém escolheu; null reparte sozinho
+const lerTimes = (p, n) => Array.isArray(p) && p.length === 2 && p.every(k => Number.isInteger(k) && k >= 0) && p[0] + p[1] === n && n <= MAXBOTS ? [p[0], p[1]] : null;
+const lerConf = c => Array.isArray(c) ? { n: nu(c[0], 0, MAXBOTS) | 0, nivel: nu(c[1], 0, NIVEIS.length - 1) | 0, v: nu(c[2], 0, 1e6), t: nu(c[3], 0, 1e14), q: String(c[4]).slice(0, 12), p: lerTimes(c[5], c[0]) } : null;
 const lerPartida = g => Array.isArray(g) && typeof g[0] === 'string' && g[0] ? { id: g[0].slice(0, 12), nome: String(g[1] || 'Partida').slice(0, 30), modo: g[2] === 1 ? 1 : 0 } : null;
 const melhor = (id, k) => { let m = null; for (const p of pares.values()) if (p.g?.id === id && p[k] && (!m || vence(p[k], m))) m = p[k]; return m; };
 function partidas() { const l = new Map(); for (const p of pares.values()) if (p.g) { let x = l.get(p.g.id); if (!x) l.set(p.g.id, x = { ...p.g, gente: [], voto: melhor(p.g.id, 'voto'), conf: melhor(p.g.id, 'conf') }); x.gente.push(p.nome); } return [...l.values()].sort((a, b) => b.gente.length - a.gente.length || (a.id < b.id ? -1 : 1)); }
@@ -512,7 +513,7 @@ function usaDuto() {
 let rede = new SemRede(), codigo = ''; const pares = new Map();
 const nu = (v, a, b) => { v = +v; return v === v ? lim(v, a, b) : 0; };
 function estado() {
-  const s = { i: EU, a: jogando && !document.hidden ? 1 : 0, r: rodada, n: cfg.nome, z: VERSAO }; if (partida) { s.g = [partida.id, partida.nome, partida.modo]; if (modoB() && pl) s.j = escPl(); s.c = [conf.n, conf.nivel, conf.v, conf.t, conf.q]; } if (voto) s.o = [voto.m, voto.v, voto.t, voto.q]; if (votando() && meuVoto >= 0) s.b = [rodada, meuVoto]; if (!s.a) return s; const l = [...ents.values()].filter(e => e.meu), ag = performance.now();
+  const s = { i: EU, a: jogando && !document.hidden ? 1 : 0, r: rodada, n: cfg.nome, z: VERSAO }; if (partida) { s.g = [partida.id, partida.nome, partida.modo]; if (modoB() && pl) s.j = escPl(); s.c = [conf.n, conf.nivel, conf.v, conf.t, conf.q, conf.p]; } if (voto) s.o = [voto.m, voto.v, voto.t, voto.q]; if (votando() && meuVoto >= 0) s.b = [rodada, meuVoto]; if (!s.a) return s; const l = [...ents.values()].filter(e => e.meu), ag = performance.now();
   s.m = l.map(e => [e.id.split('.')[1] | 0, e.nome, e.cor, e.visual, e.time, ARMAS[e.w].faca ? 0 : e.mun[e.w], Math.ceil(e.avental), e.kit.join(''), ...e.pip, e.faca]);
   s.e = l.map(e => [e.id.split('.')[1] | 0, +e.x.toFixed(2), +e.y.toFixed(2), +e.z.toFixed(2), +(e.yaw % (2 * PI)).toFixed(3), +e.pit.toFixed(3), (e.chao ? 1 : 0) | (e.danca ? 2 : 0) | (e.morto ? 4 : 0) | (e.rec ? 8 : 0) | (relogio < e.prot ? 16 : 0) | (e.corre ? 32 : 0) | (e.desliza ? 64 : 0) | (e.agacha ? 128 : 0) | (e.usa ? 256 : 0) | (e.luva ? 512 : 0) | (mirando(e) ? 4096 : 0) | (exibindo(e) >= 0 ? 8192 : 0), Math.ceil(e.hp), e.w, e.k, e.d, e.milho]);
   if (soltas.length) s.w = soltas.map(i => [i.id, i.w, i.mun, +i.x.toFixed(1), +i.y.toFixed(1), +i.z.toFixed(1), i.de]);
@@ -570,9 +571,20 @@ function evento(dono, x) {
 }
 let nb = 0;
 function ajustaBots() { // só um jogador (o de menor código) controla os robôs
-  const at = [...pares].filter(([, p]) => p.a).map(([i]) => i), lider = at.every(i => EU < i), meus = [...ents.values()].filter(e => e.bot), q = lider ? conf.n : 0;
-  while (meus.length > q) meus.pop().some();
-  while (meus.length < q) { const us = [...ents.values()].map(e => e.nome), nm = NOMES.filter(n => !us.includes(n)), cs = CORES.map((_, i) => i).filter(i => ![...ents.values()].some(e => e.cor === i)); const e = new Ent(EU + '.' + (1 + nb++ % 90), true, nm[Math.floor(rnd(0, nm.length))] || 'Robô', cs[Math.floor(rnd(0, cs.length))] ?? 0, Math.floor(rnd(0, 30 * CORPOS.length))); e.bot = true; e.faca = Math.floor(rnd(0, FACAS.length)); if (modoB()) { e.time = -1; poeTime(e, doTime(0).length > doTime(1).length ? 1 : 0); } nasce(e); if (modoB()) { equipa(e, true); if (pl && pl.f) espera(e); } meus.push(e); }
+  const at = [...pares].filter(([, p]) => p.a).map(([i]) => i), lider = at.every(i => EU < i), meus = t => [...ents.values()].filter(e => e.bot && (t === undefined || e.time === t));
+  const acerta = (n, t) => { let l = meus(t); while (l.length > n) { saiBot(l); l = meus(t); } for (let i = l.length; i < n; i++) novoBot(t); };
+  if (lider && modoB() && conf.p) { acerta(conf.p[0], 0); acerta(conf.p[1], 1); } else acerta(lider ? conf.n : 0);
+}
+function saiBot(l) { // sai primeiro quem já caiu; quem leva a bomba fica por último
+  const peso = e => (e.morto ? 0 : 2) + (pl && pl.d === e.id ? 1 : 0); l.reduce((a, b) => peso(b) <= peso(a) ? b : a).some();
+}
+function novoBot(t) {
+  const us = [...ents.values()].map(e => e.nome), nm = NOMES.filter(n => !us.includes(n)), cs = CORES.map((_, i) => i).filter(i => ![...ents.values()].some(e => e.cor === i));
+  const e = new Ent(EU + '.' + (1 + nb++ % 90), true, nm[Math.floor(rnd(0, nm.length))] || 'Robô', cs[Math.floor(rnd(0, cs.length))] ?? 0, Math.floor(rnd(0, 30 * CORPOS.length))); e.bot = true; e.faca = Math.floor(rnd(0, FACAS.length));
+  if (!modoB()) return nasce(e);
+  e.time = -1; poeTime(e, t ?? (doTime(0).length > doTime(1).length ? 1 : 0)); nasce(e); equipa(e, true); if (!pl) return;
+  const andando = vi.n === pl.n, so = !doTime(e.time).some(o => o !== e); // time vazio: o primeiro já entra jogando, senão a rodada acabaria na hora
+  if (pl.f === 0 ? andando : pl.f === 1 && andando && so) botCompra(e); else if (pl.f) espera(e);
 }
 setInterval(() => { if (jogando) rede.publica(estado()); }, 70); setInterval(() => { if (!jogando) rede.publica(estado()); }, 700);
 
@@ -621,7 +633,7 @@ function espera(e) { e.morto = relogio - 1; e.estourou = true; e.hp = 0; } // ch
 function acabaRodada(t, m) { pl.f = 2; pl.t = 5; pl.p[t]++; pl.g = t; pl.m = m; pl.pg = 0; pl.pq = ''; }
 function comecaRodada(n) {
   pl.n = n; pl.f = 0; pl.t = T_PREP; pl.inv = n > VIRA ? 1 : 0; pl.s = 0; pl.d = ''; pl.pg = 0; pl.pq = '';
-  for (let k = 0; k < 8; k++) { const a = doTime(0), b = doTime(1), g = a.length > b.length ? a : b, r = g.find(e => e.bot); if (Math.abs(a.length - b.length) < 2 || !r) break; poeTime(r, 1 - r.time); }
+  if (!conf.p) for (let k = 0; k < 8; k++) { const a = doTime(0), b = doTime(1), g = a.length > b.length ? a : b, r = g.find(e => e.bot); if (Math.abs(a.length - b.length) < 2 || !r) break; poeTime(r, 1 - r.time); }
 }
 function conduz(dt) {
   pl.v++; pl.t -= dt; const at = ladoAtaque();
@@ -630,7 +642,8 @@ function conduz(dt) {
   else if (pl.f === 3) { if (pl.t <= 0) { const m = mapaEleito(); pl.p = [0, 0]; if (m !== mapa) mudaMapa({ m, v: voto.v + 1, t: Date.now(), q: EU }, 'votação'); comecaRodada(1); } return; }
   if (pl.s === 0) {
     let e = ents.get(pl.d); if (e && e.time !== at) e = null;
-    if (e && e.morto && pl.f === 1) { pl.s = 1; pl.x = e.x; pl.z = e.z; }
+    if (pl.f === 1 && pl.d && !ents.has(pl.d)) pl.s = 1; // quem levava saiu da partida: a bomba fica onde estava
+    else if (e && e.morto && pl.f === 1) { pl.s = 1; pl.x = e.x; pl.z = e.z; }
     else if (e) { pl.x = e.x; pl.z = e.z; }
     else { const l = vivosDo(at), h = l.filter(o => !o.bot && o.id.endsWith('.0')), q = h.length ? h : l; pl.d = q.length ? q[Math.floor(rnd(0, q.length))].id : ''; }
   } else if (pl.s === 1) { const e = vivosDo(at).find(o => Math.hypot(o.x - pl.x, o.z - pl.z) < 1.2); if (e) { pl.s = 0; pl.d = e.id; } }
@@ -654,7 +667,7 @@ function bombaTick(dt) {
     plano = Math.random() < .5 ? 0 : 1; alerta = { i: 0, t: 0 }; meuVoto = -1;
     if (vi.f === 3) for (const e of ents.values()) if (e.meu) e.k = e.d = 0;
     if (timeProx >= 0) { poeTime(eu, timeProx); timeProx = -1; pPausa(); }
-    limpaPips(); soltas = []; const zera = !vi.n || pl.n === 1 || pl.n === VIRA + 1; for (const e of ents.values()) { poeTime(e, e.time); if (e.meu && (pl.f === 0 || !vi.n)) { equipa(e, zera); nasce(e, true); if (e.bot && pl.f === 0) botCompra(e); if (pl.f !== 0) espera(e); } } $('tabela').hidden = true; granadas.splice(0).forEach(g => cena.remove(g.m)); for (const k of kits) k.volta = 0;
+    limpaPips(); soltas = []; const zera = !vi.n || pl.n === 1 || pl.n === VIRA + 1; for (const e of ents.values()) { poeTime(e, e.time); if (e.meu && (pl.f === 0 || !vi.n)) { equipa(e, zera); nasce(e, true); if (e.bot && pl.f === 0) botCompra(e); if (pl.f !== 0) espera(e); } } $('tabela').hidden = !tecla.Tab; granadas.splice(0).forEach(g => cena.remove(g.m)); for (const k of kits) k.volta = 0;
     if (pl.f === 0) aviso(pl.n === VIRA + 1 ? 'Troca de lado!' : 'Rodada ' + pl.n, ataca(eu) ? `Plante no ${nomeSitio(0)} ou na ${nomeSitio(1)}` : `Defenda o ${nomeSitio(0)} e a ${nomeSitio(1)}`, T_PREP); else aviso('Rodada em andamento', 'Você entra na próxima', 4);
     loja = pl.f === 0; pintaLoja();
   }
@@ -910,8 +923,8 @@ function fechaPausa() { pausa = false; $('pausa').hidden = true; Som.liga(); tra
 // O Chrome às vezes manda um salto falso, sozinho no meio de movimentos pequenos. Puxada rápida de verdade vem crescendo e vale inteira.
 let mouseAnt = 0, mouseEm = 0;
 const saltoFalso = e => { const d = Math.hypot(e.movementX, e.movementY), falso = d > 400 && e.timeStamp - mouseEm < 60 && d > mouseAnt * 8 + 100; mouseAnt = falso ? d / 8 : d; mouseEm = e.timeStamp; return falso; };
-addEventListener('mousemove', e => { if (!jogando || pausa || !eu || olhado || !(travado() || semTrava) || saltoFalso(e)) return; const s = .0022 * cfg.sens * (zoom ? ARMAS[eu.w].luneta ? .25 : .55 : 1); eu.yaw -= e.movementX * s; eu.pit = lim(eu.pit - e.movementY * s, -1.5, 1.5); balanco.x += e.movementX * .0002; balanco.y += e.movementY * .0002; });
-addEventListener('mousedown', e => { if (!jogando || pausa) return; if (!travado() && !semTrava) { trava(); return; } if (olhado) { if (e.button !== 1) escolheOlhado(e.button === 2 ? -1 : 1); return; } if (e.button === 0) botao = gatilho = true; if (e.button === 2 && !ARMAS[eu.w].faca) zoom = true; });
+addEventListener('mousemove', e => { if (!jogando || pausa || !eu || olhado && !rato || !(travado() || semTrava) || saltoFalso(e)) return; if (rato) return andaRato(e); const s = .0022 * cfg.sens * (zoom ? ARMAS[eu.w].luneta ? .25 : .55 : 1); eu.yaw -= e.movementX * s; eu.pit = lim(eu.pit - e.movementY * s, -1.5, 1.5); balanco.x += e.movementX * .0002; balanco.y += e.movementY * .0002; });
+addEventListener('mousedown', e => { if (!jogando || pausa) return; if (!travado() && !semTrava) { trava(); return; } if (abaBots()) { if (rato && e.button === 0) return clicaRato(); if (e.button === 2) return pegaRato(e); } if (olhado) { if (e.button !== 1) escolheOlhado(e.button === 2 ? -1 : 1); return; } if (e.button === 0) botao = gatilho = true; if (e.button === 2 && !ARMAS[eu.w].faca) zoom = true; });
 addEventListener('mouseup', e => { if (e.button === 0) botao = false; if (e.button === 2) zoom = false; });
 addEventListener('contextmenu', e => { if (jogando) e.preventDefault(); });
 addEventListener('wheel', e => { if (jogando && !pausa) escolhe(eu.kit[(eu.kit.indexOf(eu.w) + (e.deltaY > 0 ? 1 : eu.kit.length - 1)) % eu.kit.length]); }, { passive: true });
@@ -923,10 +936,40 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyV' && loja) { vendendo = !vendendo; pintaLoja(); }
   if (loja && /^(Digit|Numpad)[0-9]$/.test(e.code)) return void usaItem((+e.code.slice(-1) + 9) % 10);
   if (/^Digit[1-3]$/.test(e.code)) escolhe(eu.kit[+e.code[5] - 1]); if (e.code === 'KeyC') desliza(eu); if (e.code === 'KeyR') { recarrega(eu); exibe(eu); } if (e.code === 'KeyE') { const i = paraTrocar(); if (i) pede(eu, i); else usaDuto(); } if (e.code === 'KeyG') largaArma(); if (e.code === 'KeyQ' || e.code === 'KeyF') { if (!jogaPip(eu, e.code === 'KeyF' ? 1 : 0) && !eu.morto && !eu.pip[e.code === 'KeyF' ? 1 : 0]) Som.toca('seco'); } if (e.code === 'KeyT' && !eu.morto) eu.danca = !eu.danca;
-  if (e.code === 'KeyM') { $('grande').hidden = !$('grande').hidden; } if (e.code === 'Tab') { tabela(); $('tabela').hidden = false; }
+  if (e.code === 'KeyM') { $('grande').hidden = !$('grande').hidden; } if (e.code === 'Tab') { $('tabela').hidden = false; tabela(); }
 });
-addEventListener('keyup', e => { tecla[e.code] = false; if (e.code === 'Tab' && !fim) $('tabela').hidden = true; });
-addEventListener('blur', () => { if (!fim) $('tabela').hidden = true; });
+addEventListener('keyup', e => { tecla[e.code] = false; if (e.code === 'Tab') { soltaRato(); if (!votando()) $('tabela').hidden = true; } });
+addEventListener('blur', () => { soltaRato(); if (!votando()) $('tabela').hidden = true; });
+// ---------- bots pelo Tab ----------
+// O mouse fica preso à mira durante a partida. Com o Tab aberto, o botão direito empresta o mouse a um cursor desenhado, até soltar o Tab.
+let rato = null; const abaBots = () => !!tecla.Tab && !$('tabela').hidden && !votando();
+const botaoDoRato = () => rato && document.elementFromPoint(rato.x, rato.y)?.closest('#tabela button:not(:disabled)');
+function poeRato() { mostra('rato', !!rato && travado()); if (!rato) return; $('rato').style.transform = `translate(${rato.x}px,${rato.y}px)`; const q = botaoDoRato(); for (const b of $('tabela').querySelectorAll('button')) b.classList.toggle('sobre', b === q); }
+function pegaRato(e) { if (rato) return; const r = $('tabela').getBoundingClientRect(); rato = travado() ? { x: r.left + r.width * .7, y: r.top + r.height * .5 } : { x: e.clientX, y: e.clientY }; botao = gatilho = zoom = false; tabela(); }
+function andaRato(e) { rato = travado() ? { x: lim(rato.x + e.movementX, 0, innerWidth - 1), y: lim(rato.y + e.movementY, 0, innerHeight - 1) } : { x: e.clientX, y: e.clientY }; poeRato(); }
+function clicaRato() { const b = botaoDoRato(); if (!b) return; Som.toca('kit'); b.faz(); tabela(); }
+function seguraRato() { // a tabela cresce e encolhe: o cursor acompanha o botão em que estava, para dar para clicar várias vezes
+  const b = rato && travado() && document.elementFromPoint(rato.x, rato.y)?.closest('#tabela button'); if (!b) return () => { }; const nome = b.getAttribute('aria-label'), q = b.getBoundingClientRect();
+  return () => { const n = [...$('tabela').querySelectorAll('button')].find(o => o.getAttribute('aria-label') === nome); if (!n) return; const m = n.getBoundingClientRect(); rato.x += m.left - q.left; rato.y += m.top - q.top; };
+}
+function soltaRato() { if (!rato) return; rato = null; poeRato(); }
+const botsDe = t => conf.p ? conf.p[t] : doTime(t).filter(e => !e.id.endsWith('.0')).length;
+function mudaBots(d, t) { // sem dizer o time: põe no menor e tira do maior
+  if (!modoB() || (t === undefined && !conf.p)) return mudaConf(conf.n + d, conf.nivel);
+  const p = [botsDe(0), botsDe(1)], n = i => p[i] + doTime(i).filter(e => e.id.endsWith('.0')).length;
+  if (t === undefined) t = d > 0 ? +(n(1) < n(0)) : !p[0] ? 1 : !p[1] ? 0 : +(n(1) > n(0));
+  if (p[t] + d < 0 || p[0] + p[1] + d > MAXBOTS) return; p[t] += d; mudaConf(p[0] + p[1], conf.nivel, p);
+}
+function contaBots(t) { // "3 bots − +", de um time ou da partida toda
+  const n = t === undefined ? conf.n : botsDe(t), total = t === undefined || conf.p ? conf.n : botsDe(0) + botsDe(1), d = document.createElement('div'), onde = t === undefined ? '' : ' no ' + TIMES[t].n; d.className = 'pobots';
+  const faz = (x, nome, f, nao) => { const b = el('button', x); b.type = 'button'; b.tabIndex = -1; b.setAttribute('aria-label', nome + onde); b.disabled = nao; b.faz = f; return b; };
+  d.append(el('b', plural(n, 'bot', 'bots')), faz('−', 'Tirar um bot', () => mudaBots(-1, t), n < 1), faz('+', 'Colocar um bot', () => mudaBots(1, t), total >= MAXBOTS)); return d;
+}
+function peTabela() {
+  const d = document.createElement('div'); d.className = 'petab'; if (!rato) { d.append(el('kbd', 'Botão direito'), el('span', 'libera o mouse para pôr e tirar bots')); return d; }
+  d.append(el('span', conf.n >= MAXBOTS ? `Já são ${MAXBOTS} bots, o máximo da sala` : modoB() && pl && pl.f ? 'Bot novo entra na próxima rodada' : 'Vale para todos na sala'));
+  if (modoB() && conf.p) { const b = el('button', 'Equilibrar na próxima rodada'); b.type = 'button'; b.tabIndex = -1; b.faz = () => mudaConf(conf.n, conf.nivel, null); d.append(b); } return d;
+}
 
 // ---------- interface ----------
 function aviso(t, s, dur, tipo) { Hud.aviso(t, s, tipo); avisoAte = relogio + dur; }
@@ -938,14 +981,20 @@ function cedula() { // os mapas e os votos de cada um
   return v;
 }
 function tabela() {
+  const segue = seguraRato();
   const t = document.createElement('table'), h = document.createElement('tr'); h.append(el('th', ''), el('th', 'Jogador'), el('th', 'Kills'), el('th', 'Mortes')); if (modoB()) h.append(el('th', 'Milho')); t.append(h);
+  if (ents.size > 9) t.className = 'junta'; const comBots = abaBots(), linha = i => { const r = document.createElement('tr'), c = document.createElement('td'), d = document.createElement('div'); r.className = 'time'; c.colSpan = 5; if (modoB()) d.append(bolinha(TIMES[i].cor), el('b', TIMES[i].n)); else d.append(el('b', 'Bots')); if (comBots) d.append(contaBots(modoB() ? i : undefined)); c.append(d); r.append(c); t.append(r); };
+  let feito = 0; if (!modoB() && comBots) linha();
   for (const e of placar()) {
+    while (modoB() && feito <= e.time) linha(feito++);
     const r = document.createElement('tr'), c = document.createElement('td'), n = el('td', e.nome), nota = [e === eu && 'você', !e.id.endsWith('.0') && 'bot', e.morto && 'morto'].filter(Boolean).join(', ');
     c.append(bolinha(corDe(e))); if (nota) n.append(el('small', nota)); r.append(c, n, el('td', e.k), el('td', e.d)); if (modoB()) r.append(el('td', e === eu || amigos(e, eu) ? e.milho : '?')); r.className = (e === eu ? 'eu ' : '') + (e.morto ? 'fora' : ''); t.append(r);
   }
-  if (modoB() && pl) return $('tabela').replaceChildren(el('h2', pl.f === 3 ? TIMES[pl.g || 0].n + ' venceu!' : `${TIMES[0].n} ${pl.p[0]} x ${pl.p[1]} ${TIMES[1].n}`), el('p', pl.f === 3 ? `Placar final: ${pl.p[0]} x ${pl.p[1]}. Aperte 1, 2 ou 3 para votar no próximo mapa (${Math.ceil(pl.t)})` : 'Ganha o time que vencer ' + METAB + ' rodadas primeiro'), t, ...(pl.f === 3 ? [cedula()] : []));
-  if (!fim) return $('tabela').replaceChildren(el('h2', 'Placar'), el('p', 'Ganha quem fizer ' + META + ' kills primeiro'), t);
-  $('tabela').replaceChildren(el('h2', fim.e === eu ? 'Você venceu!' : fim.e.nome + ' venceu!'), t, el('h3', `Aperte 1, 2 ou 3 para votar no próximo mapa (${Math.max(0, Math.ceil(fim.ate - relogio))})`), cedula());
+  while (modoB() && feito < 2) linha(feito++); const pe = comBots ? [peTabela()] : [];
+  if (modoB() && pl) $('tabela').replaceChildren(el('h2', pl.f === 3 ? TIMES[pl.g || 0].n + ' venceu!' : `${TIMES[0].n} ${pl.p[0]} x ${pl.p[1]} ${TIMES[1].n}`), el('p', pl.f === 3 ? `Placar final: ${pl.p[0]} x ${pl.p[1]}. Aperte 1, 2 ou 3 para votar no próximo mapa (${Math.ceil(pl.t)})` : 'Ganha o time que vencer ' + METAB + ' rodadas primeiro'), t, ...(pl.f === 3 ? [cedula()] : pe));
+  else if (!fim) $('tabela').replaceChildren(el('h2', 'Placar'), el('p', 'Ganha quem fizer ' + META + ' kills primeiro'), t, ...pe);
+  else $('tabela').replaceChildren(el('h2', fim.e === eu ? 'Você venceu!' : fim.e.nome + ' venceu!'), t, el('h3', `Aperte 1, 2 ou 3 para votar no próximo mapa (${Math.max(0, Math.ceil(fim.ate - relogio))})`), cedula());
+  segue(); poeRato();
 }
 function pintaMapa(cv, base) {
   const c = cv.getContext('2d'), gr = cv.width > 400, z = cv.width / M.W, e = gr ? 24 : 8; c.clearRect(0, 0, cv.width, cv.height); c.drawImage(base, 0, 0); const k = z / M.C;
@@ -1018,10 +1067,10 @@ function entra(em) { // em: uma partida da lista; sem ela, cria uma nova
   partida = em ? { id: em.id, nome: em.nome, modo: em.modo } : { id: Math.random().toString(36).slice(2, 10), nome: 'Partida de ' + cfg.nome, modo: cfg.modo };
   pl = null; vi = {}; timeProx = -1; if (partida.modo) { for (const p of pares.values()) if (p.g?.id === partida.id && p.pl && (!pl || p.pl.v > pl.v)) pl = { ...p.pl, p: [...p.pl.p] }; pl ||= novaPl(em ? 0 : 1); }
   let r = 0; for (const p of pares.values()) { if (p.g?.id === partida.id) r = Math.max(r, p.r); p.s = null; p.seq = -1; } rodada = r || 1; const base = { v: 1, t: Date.now(), q: EU };
-  voto = melhor(partida.id, 'voto') || em?.voto || { m: cfg.mapa, ...base }; conf = melhor(partida.id, 'conf') || em?.conf || { n: cfg.nbots, nivel: cfg.nivel, ...base }; poeMapa(voto.m); pPausa();
+  voto = melhor(partida.id, 'voto') || em?.voto || { m: cfg.mapa, ...base }; conf = melhor(partida.id, 'conf') || em?.conf || { n: cfg.nbots, nivel: cfg.nivel, p: null, ...base }; poeMapa(voto.m); pPausa();
   eu = new Ent(EU + '.0', true, cfg.nome, cfg.cor, cfg.visual); eu.faca = cfg.faca; recebe(); eu.time = -1; poeTime(eu, modoB() ? menorTime(true) : 0); for (const e of ents.values()) { e.corT = -1; poeTime(e, e.time); } nasce(eu, true); if (modoB()) { equipa(eu, true); trocaVM(); if (pl.f) espera(eu); } ajustaBots(); if (!modoB()) aviso('Valendo!', 'Primeiro a ' + META + ' pontos', 2); trava(); telaCheia(); document.activeElement?.blur();
 }
-function sai() { Mira.fecha(); jogando = false; pausa = false; zoom = false; $('escolha').hidden = true; $('pausa').hidden = $('hud').hidden = true; $('grande').hidden = $('tabela').hidden = true; for (const e of [...ents.values()]) e.some(); limpaSetas(); granadas.splice(0).forEach(g => cena.remove(g.m)); eventos.length = 0; eu = null; voto = null; partida = null; pl = null; loja = false; soltas = []; limpaPips(); olhado = null; pintaLoja(); mostraBomba(); for (const p of pares.values()) p.a = false; listaEra = ''; if (document.fullscreenElement) document.exitFullscreen(); poeMapa(0); modelo.raiz.visible = true; figur.forEach(b => b.raiz.visible = true); $('menu').hidden = $('ajuda').hidden = false; if (travado()) document.exitPointerLock(); rede.publica(estado()); }
+function sai() { Mira.fecha(); soltaRato(); jogando = false; pausa = false; zoom = false; $('escolha').hidden = true; $('pausa').hidden = $('hud').hidden = true; $('grande').hidden = $('tabela').hidden = true; for (const e of [...ents.values()]) e.some(); limpaSetas(); granadas.splice(0).forEach(g => cena.remove(g.m)); eventos.length = 0; eu = null; voto = null; partida = null; pl = null; loja = false; soltas = []; limpaPips(); olhado = null; pintaLoja(); mostraBomba(); for (const p of pares.values()) p.a = false; listaEra = ''; if (document.fullscreenElement) document.exitFullscreen(); poeMapa(0); modelo.raiz.visible = true; figur.forEach(b => b.raiz.visible = true); $('menu').hidden = $('ajuda').hidden = false; if (travado()) document.exitPointerLock(); rede.publica(estado()); }
 // ---------- escolha das 3 armas ----------
 let esc = [...cfg.armas]; const cartas = ARMAS.map((a, i) => {
   const b = document.createElement('button'), cv = document.createElement('canvas'), n = el('b', a.nome), s = el('span', ''), st = document.createElement('div'); cv.width = 320; cv.height = 150; s.className = 'vez'; st.className = 'notas';
@@ -1078,10 +1127,10 @@ function pLista() {
   }) : [el('p', rede.situacao === 'conectando' ? 'Procurando partidas…' : rede.situacao === 'online' ? 'Nenhuma partida aberta agora. Crie uma e seus amigos vão ver aqui.' : 'Sem conexão com os amigos. Você ainda pode criar uma partida contra bots.')]));
 }
 // na pausa: bots e mapa valem para a partida toda
-function pPausa() { if (!partida) return; $('pnome').textContent = partida.nome; $('trocar').textContent = modoB() ? 'Trocar a faca' : 'Trocar armas'; $('trocatime').hidden = !modoB(); if (modoB() && eu) $('trocatime').textContent = timeProx >= 0 ? 'Na próxima rodada: ' + TIMES[timeProx].n : 'Mudar para o ' + TIMES[1 - eu.time].n; $('trocamapa').textContent = 'Mapa: ' + M.atual.nome; $('pbots').textContent = plural(conf.n, 'bot', 'bots'); $('pmenos').disabled = !conf.n; $('pmais').disabled = conf.n >= MAXBOTS; $('nivel').textContent = 'Bots: ' + NIVEIS[conf.nivel].n; $('nivel').disabled = !conf.n; }
+function pPausa() { if (!partida) return; $('pnome').textContent = partida.nome; $('trocar').textContent = modoB() ? 'Trocar a faca' : 'Trocar armas'; $('trocatime').hidden = !modoB(); if (modoB() && eu) $('trocatime').textContent = timeProx >= 0 ? 'Na próxima rodada: ' + TIMES[timeProx].n : 'Mudar para o ' + TIMES[1 - eu.time].n; $('trocamapa').textContent = 'Mapa: ' + M.atual.nome; $('pbots').textContent = plural(conf.n, 'bot', 'bots') + (modoB() && conf.p ? ` (${conf.p[0]} x ${conf.p[1]})` : ''); $('pmenos').disabled = !conf.n; $('pmais').disabled = conf.n >= MAXBOTS; $('nivel').textContent = 'Bots: ' + NIVEIS[conf.nivel].n; $('nivel').disabled = !conf.n; }
 const pMapa = pPausa;
-function mudaConf(n, nivel) { if (!partida) return; conf = { n: lim(n, 0, MAXBOTS), nivel, v: conf.v + 1, t: Date.now(), q: EU }; ajustaBots(); pPausa(); }
-$('pmenos').onclick = () => mudaConf(conf.n - 1, conf.nivel); $('pmais').onclick = () => mudaConf(conf.n + 1, conf.nivel); $('nivel').onclick = () => mudaConf(conf.n, (conf.nivel + 1) % NIVEIS.length);
+function mudaConf(n, nivel, p = conf.p) { if (!partida) return; conf = { n: lim(n, 0, MAXBOTS), nivel, p, v: conf.v + 1, t: Date.now(), q: EU }; ajustaBots(); pPausa(); }
+$('pmenos').onclick = () => mudaBots(-1); $('pmais').onclick = () => mudaBots(1); $('nivel').onclick = () => mudaConf(conf.n, (conf.nivel + 1) % NIVEIS.length);
 $('trocatime').onclick = () => { timeProx = timeProx >= 0 ? -1 : 1 - eu.time; pPausa(); };
 $('trocamapa').onclick = () => { if (!voto) return; mudaMapa({ m: (voto.m + 1) % M.MAPAS.length, v: voto.v + 1, t: Date.now(), q: EU }); };
 function mostraRede() {
@@ -1226,7 +1275,7 @@ async function comeca() {
   const fl = $('fonte'); if (!fl.sheet) await new Promise(r => { fl.addEventListener('load', r); fl.addEventListener('error', r); setTimeout(r, 3000); }); fl.media = 'all';
   try { await Promise.race([document.fonts.load('40px "Lilita One"', 'Áçã'), new Promise(r => setTimeout(r, 2500))]); } catch (e) { /* segue com a fonte padrão */ }
   for (const k of [2, 1, 0]) { poeMapa(k); const c = botMapa[k].firstChild; c.getContext('2d').drawImage(minis[k][0], 0, 0, c.width, c.height); } fotos(); Hud.perfis(recortes, recorteFaca); fotosLoja(); aquece(); esqueceFormas(); poeQuali(); tamanho(); render.shadowMap.needsUpdate = true;
-  if (TESTE) Object.assign(window, { J: { vm, exibe, exibindo, FACAS, Boneco, trocaVM, terceira: () => terceira, desliza, M, render, auto, placa, ajustaQuali, mao, aquece, bomba: { get soltas() { return todasSoltas(); }, jogaPip, claraoEm, destinoBot, noSitio, get plano() { return plano; }, set plano(v) { plano = v; }, fumacas, fumacaEntre, cegueira, voando, get olhado() { return olhado; }, get marcas() { return [marcaX > 0, dorT > 0, setas.size]; }, solta, pede, largaArma, compra, vende, valorVenda, LOJA, podeComprar, conduz, comecaRodada, podeUsar, ataca, poeTime, doTime }, get pl() { return pl; }, set pl(v) { pl = v; }, mudaMapa, mudaConf, partidas, get conf() { return conf; }, get partida() { return partida; }, get mapa() { return mapa; }, get voto() { return voto; }, ents, pares, cam, passo, entra, desenha, atira, fere, acerta, granadas, mira, eventos, estado, tecla, sai, cfg, set zoom(v) { zoom = v; }, get eu() { return eu; }, get rede() { return rede; }, get EU() { return EU; }, get relogio() { return relogio; }, set danca(v) { eu.danca = v; }, get fim() { return fim; }, get rodada() { return rodada; } } });
+  if (TESTE) Object.assign(window, { J: { vm, exibe, exibindo, FACAS, Boneco, trocaVM, terceira: () => terceira, desliza, M, render, auto, placa, ajustaQuali, mao, aquece, bomba: { get soltas() { return todasSoltas(); }, jogaPip, claraoEm, destinoBot, noSitio, get plano() { return plano; }, set plano(v) { plano = v; }, fumacas, fumacaEntre, cegueira, voando, get olhado() { return olhado; }, get marcas() { return [marcaX > 0, dorT > 0, setas.size]; }, solta, pede, largaArma, compra, vende, valorVenda, LOJA, podeComprar, conduz, comecaRodada, podeUsar, ataca, poeTime, doTime }, get pl() { return pl; }, set pl(v) { pl = v; }, mudaMapa, mudaConf, mudaBots, get rato() { return rato; }, partidas, get conf() { return conf; }, get partida() { return partida; }, get mapa() { return mapa; }, get voto() { return voto; }, ents, pares, cam, passo, entra, desenha, atira, fere, acerta, granadas, mira, eventos, estado, tecla, sai, cfg, set zoom(v) { zoom = v; }, get eu() { return eu; }, get rede() { return rede; }, get EU() { return EU; }, get relogio() { return relogio; }, set danca(v) { eu.danca = v; }, get fim() { return fim; }, get rodada() { return rodada; } } });
   if (!window.SEM_LACO) requestAnimationFrame(quadro);
 }
 comeca();
