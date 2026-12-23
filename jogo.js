@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import * as M from './mapa.js';
-import { Boneco, ARMAS, CORES, CABELOS, PELES, TINTA, fazArma, animaArma, Pecas, bola, caixa, tubo, toon, matVert, matContorno, suavizar } from './arte.js';
+import { Boneco, ARMAS, CORES, CABELOS, PELES, TINTA, fazArma, animaArma, esqueceFormas, Pecas, bola, caixa, tubo, toon, matVert, matContorno, suavizar } from './arte.js';
 import * as Som from './som.js';
 import { SemRede, SalaClaude, SalaMista } from './rede.js';
 
@@ -11,7 +11,7 @@ const NOMES = ['Parafuso', 'Dona Fusível', 'Capitão Miojo', 'Tia Marte', 'Rob�
 const guarda = (k, v) => { try { if (v === undefined) return localStorage.getItem('nave.' + k); localStorage.setItem('nave.' + k, v); } catch (e) { return null; } };
 const cfg = {
   nome: guarda('nome') || 'Tripulante ' + Math.floor(rnd(10, 99)), modo: guarda('modo') === '1' ? 1 : 0, cor: lim(+(guarda('cor') ?? 5) || 0, 0, CORES.length - 1),
-  visual: lim(+(guarda('visual') ?? 6) || 0, 0, 29) | 0, sens: +(guarda('sens') || 1) || 1, nbots: lim(+(guarda('nbots') ?? 4) || 0, 0, 7) | 0, cheia: guarda('cheia') !== '0', suave: guarda('suave') === '1', armas: [1, 0, 5], mapa: guarda('mapa') === '1' ? 1 : 0, nivel: lim(+(guarda('nivel') || 0) || 0, 0, 2) | 0
+  visual: lim(+(guarda('visual') ?? 6) || 0, 0, 29) | 0, sens: +(guarda('sens') || 1) || 1, nbots: lim(+(guarda('nbots') ?? 4) || 0, 0, 7) | 0, cheia: guarda('cheia') !== '0', suave: guarda('suave') === '1', quali: lim(+(guarda('quali') || 0) || 0, 0, 3) | 0, armas: [1, 0, 5], mapa: guarda('mapa') === '1' ? 1 : 0, nivel: lim(+(guarda('nivel') || 0) || 0, 0, 2) | 0
 };
 // robôs: fração do dano, reação (s), erro de mira, giro (rad/s), pausa entre rajadas, passo, alcance da visão (m)
 const NIVEIS = [
@@ -24,7 +24,17 @@ try { const a = [...new Set(JSON.parse(guarda('armas')))].filter(i => ARMAS[i]);
 // ---------- cena ----------
 const render = new T.WebGLRenderer({ canvas: $('tela'), antialias: true, powerPreference: 'high-performance' });
 render.autoClear = false; render.shadowMap.enabled = true; render.shadowMap.type = T.PCFShadowMap; render.shadowMap.autoUpdate = false;
-let escala = Math.min(devicePixelRatio || 1, 1.5);
+// Qualidade: nitidez da imagem e até onde o contorno aparece. Na automática, desce quando falta quadro e volta a subir quando sobra.
+const NITIDEZ = [1.5, 1.25, 1, .85, .7, .55], QUALI = ['automática', 'alta', 'média', 'baixa'], auto = { i: 0, n: 0, soma: 0, bons: 0, antes: 0, inutil: 0, trava: 0, falhou: NITIDEZ.map(() => -1e9) };
+let escala = 1, contornoAte = Infinity;
+function poeQuali() { const i = cfg.quali ? [0, 2, 4][cfg.quali - 1] : auto.i, d = devicePixelRatio || 1, e = cfg.quali || i ? Math.min(d, NITIDEZ[i] * (d < 1 ? d : 1)) : Math.min(d, 1.5); contornoAte = i < 2 ? Infinity : i < 4 ? 42 : 20; if (e !== escala) { escala = e; tamanho(); } }
+function ajustaQuali(dt, ag) { // dt em ms, entre dois quadros
+  if (cfg.quali || dt > 150 || !jogando || pausa) return; auto.soma += dt; if (++auto.n < 45) return; const m = auto.soma / auto.n, i = auto.i; auto.n = auto.soma = 0;
+  if (auto.antes) { auto.inutil = m > auto.antes * .93 ? auto.inutil + 1 : 0; auto.antes = 0; if (auto.inutil >= 2) { auto.i = Math.max(0, i - 2); auto.inutil = 0; auto.trava = ag + 9e4; return poeQuali(); } } // diminuir não ajudou: o limite é outro
+  if (ag < auto.trava) return;
+  if (m > 19.5 && i < NITIDEZ.length - 1) { auto.falhou[i] = ag; auto.antes = m; auto.i++; while (auto.i < NITIDEZ.length - 1 && Math.min(devicePixelRatio || 1, NITIDEZ[auto.i]) === escala) auto.i++; auto.bons = 0; return poeQuali(); }
+  auto.bons = m < 17.6 ? auto.bons + 1 : 0; if (auto.bons > 16 && i && ag - auto.falhou[i - 1] > 12e4) { auto.i--; auto.bons = 0; poeQuali(); }
+}
 const cena = new T.Scene(), fundo = cena.background = new T.Color();
 const cam = new T.PerspectiveCamera(78, 1, .05, 900); cam.rotation.order = 'YXZ';
 const luzes = c => { c.add(new T.HemisphereLight('#e4e6ff', '#8a78b0', 1.75)); const d = new T.DirectionalLight('#fff0d6', 2.1); c.add(d); return d; };
@@ -79,7 +89,7 @@ class Ent {
     if (id !== EU + '.0') { this.tag = new T.Sprite(new T.SpriteMaterial({ map: texto(nome, '#ffffff', 12), depthWrite: false })); this.tag.scale.set(.26 * this.tag.material.map.razao, .26, 1); this.tag.position.y = 1.98; this.b.raiz.add(this.tag); }
     ents.set(id, this);
   }
-  some() { cena.remove(this.b.raiz, this.sombra); this.tag?.material.dispose(); ents.delete(this.id); }
+  some() { cena.remove(this.b.raiz, this.sombra); this.b.some(); this.tag?.material.dispose(); ents.delete(this.id); }
 }
 function nasce(e, quieto) {
   let m = null, mv = -1; for (let i = 0; i < 14; i++) { const p = modoB() ? lugarDaBase(e) : M.pontoSolto(); let d = 60; for (const o of ents.values()) if (o !== e && !o.morto) d = Math.min(d, Math.hypot(o.x - p.x, o.z - p.z)); if (d > mv) { mv = d; m = p; } }
@@ -98,7 +108,7 @@ function mover(e, wx, wz, pula, dt) {
   e.vy -= 19 * dt; const n = Math.max(1, Math.ceil(Math.hypot(e.vx, e.vz) * dt / .2));
   for (let i = 0; i < n; i++) { e.x += e.vx * dt / n; e.z += e.vz * dt / n; M.empurra(e, RAIO, ALT); }
   const g = M.alturaChao(e.x, e.z, e.y, RAIO); e.y += e.vy * dt;
-  if (e.y <= g) { if (!e.chao && e.vy < -4 && e === eu) { Som.toca('chao'); balanco.y -= .05; } e.y = g; e.vy = 0; e.chao = true; } else if (e.chao && e.vy <= 0 && e.y - g < .4) { e.y = g; e.vy = 0; } else e.chao = false;
+  if (e.y <= g) { if (!e.chao && e.vy < -4 && e === eu) { Som.toca('chao'); mao.queda = 1; } e.y = g; e.vy = 0; e.chao = true; } else if (e.chao && e.vy <= 0 && e.y - g < .4) { e.y = g; e.vy = 0; } else e.chao = false;
 }
 
 function desliza(e) {
@@ -141,7 +151,8 @@ function clarao(e, w, fins) {
   if (e !== visto() && Math.random() < (a.auto ? .12 : .8)) fala(a.fala, b.x, b.y + .35, b.z, a.cor, .42, .45);
 }
 const granadas = [], gGranada = new Pecas().add(bola(.09, 12), '#c9d86a', 0, 0, -.05).add(tubo(.09, .13), '#6f7d45').geo();
-function lanca(e, o, d, meu) { const m = new T.Mesh(gGranada, matVert); m.add(new T.Mesh(gGranada, matContorno)); cena.add(m); granadas.push({ m, p: o.clone(), v: d.clone().multiplyScalar(23).add(vA.set(0, 1.5, 0)), e, meu, t: 3 }); }
+const comContorno = g => { const m = new T.Mesh(g, matVert); m.add(new T.Mesh(g, matContorno)); return m; };
+function lanca(e, o, d, meu) { const m = comContorno(gGranada); m.position.copy(o); cena.add(m); granadas.push({ m, p: o.clone(), v: d.clone().multiplyScalar(23).add(vA.set(0, 1.5, 0)), e, meu, t: 3 }); }
 // abertura do tiro (rad): o primeiro sai quase reto e a rajada longa abre; agachar e aproximar a mira firmam. Robôs usam a abertura cheia.
 const calor = e => Math.max(0, (e.calor || 0) - Math.max(0, relogio - (e.quente || 0) - .12) * 4);
 function abertura(e) {
@@ -248,7 +259,7 @@ function jogaPip(e, k) {
   if (e.morto || parada() || e.usa || relogio < e.prox || !e.pip[k] || relogio < (e.pipEm || 0)) return false; e.pip[k]--; e.pipEm = relogio + .5; e.prox = Math.max(e.prox, relogio + .4); e.rec = 0; e.danca = false; if (e === eu) { sobe = .7; zoom = false; }
   const d = dirDe(e.yaw, e.pit), o = olho(e).addScaledVector(d, .35), v = d.multiplyScalar(14).add(vA.set(e.vx * .5, 3, e.vz * .5)), id = EU + '~' + ++nPip; soltaPip(k, id, e, o, v, true); ev('l', k, id, e.id, ...[o.x, o.y, o.z, v.x, v.y, v.z].map(n => +n.toFixed(2))); return true;
 }
-function soltaPip(k, id, e, p, v, meu) { const m = new T.Mesh(gPip[k], matVert); m.add(new T.Mesh(gPip[k], matContorno)); m.scale.setScalar(1.25); m.position.copy(p); cena.add(m); voando.push({ k, id, e, p: p.clone(), v: v.clone(), t: PIPS[k].t, meu, m, time: e?.time }); somEm('faca', p.x, p.z, .5); }
+function soltaPip(k, id, e, p, v, meu) { const m = comContorno(gPip[k]); m.scale.setScalar(1.25); m.position.copy(p); cena.add(m); voando.push({ k, id, e, p: p.clone(), v: v.clone(), t: PIPS[k].t, meu, m, time: e?.time }); somEm('faca', p.x, p.z, .5); }
 function pipTick(dt) {
   for (let i = voando.length - 1; i >= 0; i--) {
     const g = voando[i], p = g.p, v = g.v; g.t -= dt; v.y -= 14 * dt;
@@ -267,7 +278,7 @@ const grauF = f => Math.max(.01, Math.min(1, f.t / .45, (T_FUM - f.t) / .9));
 function tiraPip(i) { cena.remove(voando[i].m); voando.splice(i, 1); }
 function abreFumaca(o, minha) {
   if (fumacas.has(o.id) || o.idade > T_FUM - .3) return; const i = voando.findIndex(g => g.id === o.id); if (i >= 0) tiraPip(i);
-  let m = livresF.pop(); if (!m) { m = new T.Group(); m.add(new T.Mesh(gFum, matVert), new T.Mesh(gFum, matContorno)); cena.add(m); } m.visible = true; m.position.set(o.x, o.y + 1.25, o.z); fumacas.set(o.id, { x: o.x, y: o.y + 1.25, z: o.z, y0: o.y, t: o.idade, m, minha }); somEm('fumaca', o.x, o.z, 1.6);
+  let m = livresF.pop(); if (!m) { m = comContorno(gFum); cena.add(m); } m.visible = true; m.position.set(o.x, o.y + 1.25, o.z); fumacas.set(o.id, { x: o.x, y: o.y + 1.25, z: o.z, y0: o.y, t: o.idade, m, minha }); somEm('fumaca', o.x, o.z, 1.6);
 }
 function fumacaEntre(a, b) { // a linha de visão passa por dentro de alguma fumaça?
   for (const f of fumacas.values()) { const r = R_FUM * grauF(f), dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, q = dx * dx + dy * dy + dz * dz || 1, t = lim(((f.x - a.x) * dx + (f.y - a.y) * dy + (f.z - a.z) * dz) / q, 0, 1); if (Math.hypot(a.x + dx * t - f.x, a.y + dy * t - f.y, a.z + dz * t - f.z) < r) return true; }
@@ -315,7 +326,7 @@ function botTick(b, dt) {
 }
 
 // ---------- kits e dutos ----------
-const gKit = new Pecas().add(caixa(.55, .42, .3), '#fff6e2').add(caixa(.12, .3, .34, .02), '#ff4d4d').add(caixa(.3, .12, .34, .02), '#ff4d4d').add(tubo(.03, .24), '#4a4468', 0, .25, 0, 0, 0, PI / 2);
+const gKit = new Pecas().add(caixa(.55, .42, .3), '#fff6e2').add(caixa(.12, .3, .34, .02), '#ff4d4d').add(caixa(.3, .12, .34, .02), '#ff4d4d').add(tubo(.03, .24), '#4a4468', 0, .25, 0, 0, 0, PI / 2).geo();
 let kits = [];
 // ---------- troca de mapa ----------
 // A escolha vale para a sala: { m: mapa, v: versão, t: hora, q: quem }. Vence a maior versão, depois a mais antiga.
@@ -331,7 +342,7 @@ const lerVoto = v => Array.isArray(v) && M.MAPAS[v[0]] ? { m: v[0], v: nu(v[1], 
 function poeMapa(k) {
   if (mapa === k) return; mapa = k; M.usa(k); limpaPips(); granadas.splice(0).forEach(g => cena.remove(g.m));
   if (!grupos[k]) {
-    const g = grupos[k] = new T.Group(); M.constroi(g); M.preparaCaminhos(); cena.add(g); g.kits = M.KITS.map(k => { const m = gKit.malha(); m.position.set(k.x, .6, k.z); g.add(m); return { ...k, m, volta: 0 }; });
+    const g = grupos[k] = new T.Group(); M.constroi(g); M.preparaCaminhos(); cena.add(g); g.bordas = []; g.traverse(o => { if (o.userData.longe) g.bordas.push(o); }); g.kits = M.KITS.map(k => { const m = comContorno(gKit); m.position.set(k.x, .6, k.z); g.add(m); return { ...k, m, volta: 0 }; });
     minis[k] = [376, 1128].map(w => { const c = document.createElement('canvas'); c.width = w; c.height = w * 240 / 376; M.desenhaMapa(c.getContext('2d'), w / M.W, w > 400); return c; });
   }
   grupos.forEach((g, i) => { g.visible = i === k; }); kits = grupos[k].kits; for (const q of kits) q.volta = 0; fundo.set(M.atual.ceu);
@@ -360,25 +371,25 @@ const nu = (v, a, b) => { v = +v; return v === v ? lim(v, a, b) : 0; };
 function estado() {
   const s = { i: EU, a: jogando && !document.hidden ? 1 : 0, r: rodada, n: cfg.nome, z: VERSAO }; if (partida) { s.g = [partida.id, partida.nome, partida.modo]; if (modoB() && pl) s.j = escPl(); s.c = [conf.n, conf.nivel, conf.v, conf.t, conf.q]; } if (voto) s.o = [voto.m, voto.v, voto.t, voto.q]; if (fim && meuVoto >= 0) s.b = [rodada, meuVoto]; if (!s.a) return s; const l = [...ents.values()].filter(e => e.meu), ag = performance.now();
   s.m = l.map(e => [e.id.split('.')[1] | 0, e.nome, e.cor, e.visual, e.time, ARMAS[e.w].faca ? 0 : e.mun[e.w], Math.ceil(e.avental), e.kit.join(''), ...e.pip]);
-  s.e = l.map(e => [e.id.split('.')[1] | 0, +e.x.toFixed(2), +e.y.toFixed(2), +e.z.toFixed(2), +(e.yaw % (2 * PI)).toFixed(2), +e.pit.toFixed(2), (e.chao ? 1 : 0) | (e.danca ? 2 : 0) | (e.morto ? 4 : 0) | (e.rec ? 8 : 0) | (relogio < e.prot ? 16 : 0) | (e.corre ? 32 : 0) | (e.desliza ? 64 : 0) | (e.agacha ? 128 : 0) | (e.usa ? 256 : 0) | (e.luva ? 512 : 0) | (mirando(e) ? 4096 : 0), Math.ceil(e.hp), e.w, e.k, e.d, e.milho]);
+  s.e = l.map(e => [e.id.split('.')[1] | 0, +e.x.toFixed(2), +e.y.toFixed(2), +e.z.toFixed(2), +(e.yaw % (2 * PI)).toFixed(3), +e.pit.toFixed(3), (e.chao ? 1 : 0) | (e.danca ? 2 : 0) | (e.morto ? 4 : 0) | (e.rec ? 8 : 0) | (relogio < e.prot ? 16 : 0) | (e.corre ? 32 : 0) | (e.desliza ? 64 : 0) | (e.agacha ? 128 : 0) | (e.usa ? 256 : 0) | (e.luva ? 512 : 0) | (mirando(e) ? 4096 : 0), Math.ceil(e.hp), e.w, e.k, e.d, e.milho]);
   if (soltas.length) s.w = soltas.map(i => [i.id, i.w, i.mun, +i.x.toFixed(1), +i.y.toFixed(1), +i.z.toFixed(1), i.de]);
   const fu = [...fumacas].filter(([, f]) => f.minha); if (fu.length) s.f = fu.map(([id, f]) => [id, +f.x.toFixed(1), +f.y0.toFixed(1), +f.z.toFixed(1), +f.t.toFixed(1), fase()]);
-  s.h = Math.round(ag); s.k = horas(ag);
+  s.h = Math.round(ag); s.l = Math.round(ag - passoEm); s.k = horas(ag);
   s.v = eventos.filter(x => ag - x.t < 1500).map(x => x.e); while (s.v.length && JSON.stringify(s).length > 3400) cortaEv(s.v, x => x); return s;
 }
 function recebe() {
   const ag = performance.now();
   for (const { s, lento } of rede.outros()) {
     if (!s || typeof s.i !== 'string' || s.i === EU || s.i.length > 12) continue;
-    let p = pares.get(s.i); if (!p) pares.set(s.i, p = { seq: -1 }); p.visto = ag; if (p.s === s) continue; p.s = s; p.z = nu(s.z, 0, 1e6); p.g = p.z === VERSAO ? lerPartida(s.g) : null; p.conf = lerConf(s.c); p.pl = lerPl(s.j); p.soltas = lerSoltas(s.w); p.a = !!s.a && !!partida && p.g?.id === partida.id; p.r = nu(s.r, 1, 1e6); p.nome = String(s.n || 'Alguém').slice(0, 14); p.voto = lerVoto(s.o); p.b = Array.isArray(s.b) ? s.b : null;
+    let p = pares.get(s.i); if (!p) pares.set(s.i, p = { seq: -1 }); p.visto = ag; if (p.s === s) continue; p.s = s; const quando = ritmo(p, s, ag, lento); p.z = nu(s.z, 0, 1e6); p.g = p.z === VERSAO ? lerPartida(s.g) : null; p.conf = lerConf(s.c); p.pl = lerPl(s.j); p.soltas = lerSoltas(s.w); p.a = !!s.a && !!partida && p.g?.id === partida.id; p.r = nu(s.r, 1, 1e6); p.nome = String(s.n || 'Alguém').slice(0, 14); p.voto = lerVoto(s.o); p.b = Array.isArray(s.b) ? s.b : null;
     if (!jogando) continue; if (!p.a) { tira(s.i); p.seq = -1; continue; }
     const tem = new Set(), info = new Map((Array.isArray(s.m) ? s.m : []).slice(0, 8).filter(Array.isArray).map(m => [m[0], m]));
     for (const e of (Array.isArray(s.e) ? s.e : []).slice(0, 8)) {
       if (!Array.isArray(e)) continue; const id = s.i + '.' + nu(e[0], 0, 99), m = info.get(e[0]) || []; tem.add(id); let o = ents.get(id);
       const nome = String(m[1] || 'Alguém').slice(0, 14), cor = nu(m[2], 0, CORES.length - 1) | 0, ch = nu(m[3], 0, 29) | 0;
       if (o && (o.nome !== nome || o.cor !== cor || o.visual !== ch)) { o.some(); o = null; } if (!o) o = new Ent(id, false, nome, cor, ch); poeTime(o, m[4] === 1 ? 1 : 0);
-      const f = e[6] | 0; o.atraso = lento ? 280 : 110; o.snaps.push({ t: ag, x: nu(e[1], 0, 94), y: nu(e[2], 0, 20), z: nu(e[3], 0, 60), yaw: nu(e[4], -7, 7), pit: nu(e[5], -1.6, 1.6) }); if (o.snaps.length > 12) o.snaps.shift();
-      o.chao = !!(f & 1); o.danca = !!(f & 2); o.corre = !!(f & 32); if (f & 64 && !o.desliza) somEm('desliza', o.x, o.z); o.desliza = !!(f & 64); o.agacha = !!(f & 128); o.usa = !!(f & 256); if (f & 8) o.rec ||= relogio + ARMAS[o.w].rec; else o.rec = 0; o.prot = f & 16 ? relogio + .3 : 0; if (f & 4) { o.morto ||= relogio; } else if (o.morto && relogio - o.morto > .5) { o.morto = 0; o.snaps.splice(0, o.snaps.length - 1); }
+      const f = e[6] | 0, us = o.snaps[o.snaps.length - 1]; o.atraso = p.atraso; o.alvoAtraso = p.alvoAtraso; if (!us || quando > us.t) o.snaps.push({ f, t: quando, x: nu(e[1], 0, 94), y: nu(e[2], 0, 20), z: nu(e[3], 0, 60), yaw: nu(e[4], -7, 7), pit: nu(e[5], -1.6, 1.6) }); if (o.snaps.length > 20) o.snaps.shift();
+      o.usa = !!(f & 256); if (f & 8) o.rec ||= relogio + ARMAS[o.w].rec; else o.rec = 0; o.prot = f & 16 ? relogio + .3 : 0; if (f & 4) { o.morto ||= relogio; } else if (o.morto && relogio - o.morto > .5) { o.morto = 0; o.snaps.splice(0, o.snaps.length - 1); }
       o.hp = nu(e[7], 0, 100); o.w = nu(e[8], 0, ARMAS.length - 1) | 0; o.k = nu(e[9], 0, 999) | 0; o.d = nu(e[10], 0, 999) | 0; o.milho = nu(e[11], 0, MILHO_MAX) | 0; o.luva = !!(f & 512); o.zoom = !!(f & 4096); o.mun[o.w] = nu(m[5], 0, 99) | 0; o.avental = nu(m[6], 0, 100) | 0; o.pip = [nu(m[8], 0, 9) | 0, nu(m[9], 0, 9) | 0]; if (m[7]) o.kit = [...String(m[7])].map(Number).filter(i => ARMAS[i]).slice(0, 3);
     }
     for (const e of [...ents.values()]) if (e.id.startsWith(s.i + '.') && !tem.has(e.id)) e.some();
@@ -388,6 +399,14 @@ function recebe() {
   }
   for (const [i, p] of pares) if (ag - p.visto > 2500) { tira(i); pares.delete(i); }
   if (jogando && eu) confereMapa();
+}
+// Cada estado traz a hora em que foi tirado no relógio de quem mandou. Assim o que chega aos trancos é desenhado no ritmo certo.
+// O atraso de desenho segue a oscilação da rede de cada um: o intervalo entre estados, mais o quanto o pior deles costuma demorar.
+function ritmo(p, s, ag, lento) {
+  if (!(s.h > 0)) { p.alvoAtraso = p.atraso = lento ? 280 : 110; return ag; } const tirado = s.h - nu(s.l, 0, 400), o = ag - tirado;
+  if (p.base === undefined || Math.abs(o - p.base) > 4000) { p.base = o; p.osc = 20; p.cada = lento ? 150 : 70; p.tirado = 0; }
+  const d = tirado - p.tirado; if (p.tirado && d > 0 && d < 1000) p.cada += (d - p.cada) * .1; p.tirado = tirado; p.base = Math.min(p.base + .4, o); p.osc = Math.max(p.osc * .985, Math.min(400, o - p.base));
+  p.alvoAtraso = lim(p.cada + p.osc + 22, 90, 480); p.atraso ??= p.alvoAtraso; return tirado + p.base;
 }
 function tira(i) { for (const e of [...ents.values()]) if (e.id.startsWith(i + '.')) e.some(); }
 function evento(dono, x) {
@@ -574,13 +593,14 @@ function pegaArmas(e) { // passando por cima, pega sozinho se o lugar da arma es
 const paraTrocar = () => { if (!modoB() || !pl || pl.f === 3 || eu.morto || podeUsar(eu)) return null; const i = armaPerto(eu, 1.6); return i && !eu.kit.includes(i.w) ? i : null; };
 // desenho: a arma deitada, girando devagar, com um anel da cor dela
 const vistas = new Map(), guardadas = ARMAS.map(() => []);
+function armaNoChao(w) { const g = new T.Group(); const a = fazArma(w, true); a.rotation.z = PI / 2; a.position.y = .16; a.scale.setScalar(1.15); const n = new T.Mesh(new T.RingGeometry(.5, .6, 32), new T.MeshBasicMaterial({ color: ARMAS[w].cor, transparent: true, opacity: .8, depthWrite: false })); n.rotation.x = -PI / 2; n.position.y = .035; g.add(a, n); g.userData = { a, n }; cena.add(g); return g; }
 function mostraSoltas() {
   const l = modoB() && jogando ? todasSoltas() : [], ids = new Set(l.map(i => i.id));
   for (const [id, v] of vistas) if (!ids.has(id)) { v.g.visible = false; guardadas[v.w].push(v.g); vistas.delete(id); }
   for (const i of l) {
     let v = vistas.get(i.id);
     if (!v) {
-      let g = guardadas[i.w].pop(); if (!g) { g = new T.Group(); const a = fazArma(i.w); a.remove(a.userData.p.clarao); a.rotation.z = PI / 2; a.position.y = .16; a.scale.setScalar(1.15); const n = new T.Mesh(new T.RingGeometry(.5, .6, 32), new T.MeshBasicMaterial({ color: ARMAS[i.w].cor, transparent: true, opacity: .8, depthWrite: false })); n.rotation.x = -PI / 2; n.position.y = .035; g.add(a, n); g.userData = { a, n }; cena.add(g); }
+      const g = guardadas[i.w].pop() || armaNoChao(i.w);
       const d = ents.get(i.de); g.visible = true; vistas.set(i.id, v = { g, w: i.w, t: relogio, x: d ? d.x : i.x, y: d ? d.y + .7 : i.y, z: d ? d.z : i.z });
     }
     const k = lim((relogio - v.t) / .4, 0, 1), { a, n } = v.g.userData; v.g.position.set(v.x + (i.x - v.x) * k, v.y + (i.y - v.y) * k + Math.sin(k * PI) * .6, v.z + (i.z - v.z) * k); a.rotation.y = (1 - k) * 9 + relogio * .7; n.visible = k === 1; n.scale.setScalar(1 + Math.sin(relogio * 4) * .08);
@@ -629,9 +649,9 @@ function marcaTela() {
     else if (ataca(eu) && pl.s === 1) { x = pl.x; z = pl.z; y = 1.5; t = 'Pegue a bomba'; }
     else if (ataca(eu) && pl.s === 0) { const e = ents.get(pl.d); if (e === v) { if (!noSitio(v)) { const s = M.atual.sitio; x = s.x; z = s.z; y = 1.4; t = 'Plante aqui'; } } else if (e && !e.morto) { x = e.x; z = e.z; y = e.y + 2.35; t = e.nome; c = 'leva'; } }
   }
-  m.hidden = x === undefined; if (m.hidden) return; m.className = c; vM.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); const tras = vM.z > 0; vM.applyMatrix4(cam.projectionMatrix); let px = vM.x, py = vM.y; if (tras) { px = -px; py = -1; const k = Math.max(Math.abs(px), 1e-3); if (k < .9) px = Math.sign(px || 1) * .95; }
+  muda('alvoh', x === undefined, h => { m.hidden = h; }); if (x === undefined) return; muda('alvoc', c, () => { m.className = c; }); vM.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); const tras = vM.z > 0; vM.applyMatrix4(cam.projectionMatrix); let px = vM.x, py = vM.y; if (tras) { px = -px; py = -1; const k = Math.max(Math.abs(px), 1e-3); if (k < .9) px = Math.sign(px || 1) * .95; }
   const X = lim((px + 1) / 2 * innerWidth, 70, innerWidth - 70), Y = lim((1 - py) / 2 * innerHeight, 130, innerHeight - 170); m.style.transform = `translate(${X.toFixed(0)}px,${Y.toFixed(0)}px) translate(-50%,-100%)`;
-  $('alvot').textContent = t; $('alvod').textContent = Math.round(Math.hypot(x - v.x, z - v.z)) + ' m';
+  poeTx('alvot', t); poeTx('alvod', Math.round(Math.hypot(x - v.x, z - v.z)) + ' m');
 }
 function mostraBomba() {
   brilhaBomba(); mostraSoltas();
@@ -642,10 +662,10 @@ function mostraBomba() {
 }
 function hudBomba() {
   const on = modoB() && !!pl; $('bomba').hidden = !on; $('prog').hidden = true; if (!on) return; const t = Math.max(0, Math.ceil(pl.t)), at = ataca(eu);
-  [0, 1].forEach(i => { $('bp' + i).textContent = pl.p[i]; $('bv' + i).textContent = plural(vivosDo(i).length, 'vivo', 'vivos'); }); $('btempo').textContent = pl.f === 1 && pl.s === 2 ? t + ' s' : Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); $('btempo').className = pl.s === 2 && pl.f === 1 ? pl.t < 10 ? 'pavio fim' : 'pavio' : '';
+  [0, 1].forEach(i => { poeTx('bp' + i, pl.p[i]); poeTx('bv' + i, plural(vivosDo(i).length, 'vivo', 'vivos')); }); poeTx('btempo', pl.f === 1 && pl.s === 2 ? t + ' s' : Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')); $('btempo').className = pl.s === 2 && pl.f === 1 ? pl.t < 10 ? 'pavio fim' : 'pavio' : '';
   const q = pl.pq ? ents.get(pl.pq) : null, d = ents.get(pl.d);
-  $('bsit').textContent = eu.morto && pl.f < 3 ? 'Você volta na próxima rodada' : pl.f !== 1 ? (at ? 'Seu time planta' : 'Seu time defende') : pl.s === 2 ? (at ? 'Proteja a bomba' : 'Desarme a bomba') : !at ? 'Defenda a fonte' : pl.s === 1 ? 'A bomba está no chão' : pl.d === eu.id ? 'Você está com a bomba' : d ? d.nome + ' está com a bomba' : '';
-  if (podeUsar(eu)) { $('dica').hidden = false; $('dica').textContent = pl.s === 0 ? 'Segure E para plantar a bomba' : 'Segure E para desarmar'; }
+  poeTx('bsit', eu.morto && pl.f < 3 ? 'Você volta na próxima rodada' : pl.f !== 1 ? (at ? 'Seu time planta' : 'Seu time defende') : pl.s === 2 ? (at ? 'Proteja a bomba' : 'Desarme a bomba') : !at ? 'Defenda a fonte' : pl.s === 1 ? 'A bomba está no chão' : pl.d === eu.id ? 'Você está com a bomba' : d ? d.nome + ' está com a bomba' : '');
+  if (podeUsar(eu)) { dica.hidden = false; dica.textContent = pl.s === 0 ? 'Segure E para plantar a bomba' : 'Segure E para desarmar'; }
   if (q && (q === eu || amigos(q, eu)) && pl.pg > 0) { $('prog').hidden = false; $('prog').firstElementChild.style.width = pl.pg * 100 + '%'; }
 }
 
@@ -667,7 +687,9 @@ function segueOlhado(v) { // sons e avisos do que ele faz, percebidos pela mudan
   if (n.milho !== a.milho) diz((n.milho > a.milho ? '+' : '') + (n.milho - a.milho) + ' milhos', '#ffd23f', .85);
 }
 let l1, l2, peso = 0; const corMao = () => CORES[eu ? corDe(visto()) : cfg.cor]; const mL = new T.Vector3();
-function trocaVM() { const w = visto().w; if (vmN === w && l1) return; vmN = w; sobe = 1; vm.clear(); vmArma = fazArma(vmN); vm.add(vmArma); l1 = braco(); l1.position.set(.006, vmN === 5 ? -.02 : -.085, ARMAS[vmN].maoD + .008); l1.rotation.y = .25; l2 = braco(); l2.rotation.y = -.5; vmArma.add(l1, l2); }
+const armasVM = [], bracos = new Map(); // cada arma e cada cor de braço são montadas uma vez só
+function parDeBracos() { const k = corMao() + Math.floor((eu ? visto().visual : cfg.visual) / 6); let b = bracos.get(k); if (!b) { const m = braco(); bracos.set(k, b = [m, m.clone()]); } return b; }
+function trocaVM() { const w = visto().w; if (vmN === w && l1) return; vmN = w; sobe = 1; vm.clear(); vmArma = armasVM[w] ||= fazArma(w); vm.add(vmArma); l1?.removeFromParent(); l2?.removeFromParent(); [l1, l2] = parDeBracos(); l1.position.set(.006, vmN === 5 ? -.02 : -.085, ARMAS[vmN].maoD + .008); l1.rotation.y = .25; l2.rotation.y = -.5; vmArma.add(l1, l2); }
 function escolhe(i) { if (eu.morto || i === undefined || i === eu.w) return; zoom = false; eu.w = i; eu.rec = 0; eu.prox = relogio + .28; eu.danca = false; trocaVM(); Som.toca('recarga', .5); }
 
 // ---------- entrada ----------
@@ -749,22 +771,25 @@ function setasTick(dt) {
   }
 }
 let hudEm = 0;
+const escritos = new Map(), muda = (k, v, f) => { if (escritos.get(k) === v) return; escritos.set(k, v); f(v); }, poeTx = (id, t) => muda(id, String(t), v => { $(id).textContent = v; }); // página: só mexe no que mudou
+const dica = { hidden: true, textContent: '' }; let miniEm = 0, tabEm = 0;
 function hud(dt) {
   const v = visto(), a = ARMAS[v.w], at = performance.now(); marcaX -= dt; dorT = Math.max(0, dorT - dt * 2.5); fade = Math.max(0, fade - dt * 3);
-  $('x').style.opacity = marcaX > 0 ? 1 : 0; $('dor').style.opacity = Math.max(dorT * .8, v.hp < 30 && !v.morto ? .35 + Math.sin(relogio * 6) * .15 : 0); $('fade').style.opacity = fade; const lun = !!(mirando(v) && a.luneta && !terceira && !v.rec); $('luneta').hidden = !lun; $('mira').hidden = terceira || lun; $('mira').style.setProperty('--a', 4 + (a.faca || a.proj ? 0 : Math.tan(abertura(v)) * innerHeight / 2 / Math.tan(cam.fov * PI / 360)) + coice * 5 + 'px');
+  $('x').style.opacity = marcaX > 0 ? 1 : 0; $('dor').style.opacity = Math.max(dorT * .8, v.hp < 30 && !v.morto ? .35 + Math.sin(relogio * 6) * .15 : 0); $('fade').style.opacity = fade; const lun = !!(mirando(v) && a.luneta && !terceira && !v.rec); $('luneta').hidden = !lun; $('mira').hidden = terceira || lun; muda('mira', (4 + (a.faca || a.proj ? 0 : Math.tan(abertura(v)) * innerHeight / 2 / Math.tan(cam.fov * PI / 360)) + coice * 5).toFixed(1), t => $('mira').style.setProperty('--a', t + 'px'));
   $('clarao').style.opacity = v.morto ? 0 : cegueira(v) * (cfg.suave ? .96 : 1); let fu = 0; for (const f of fumacas.values()) fu = Math.max(fu, lim((R_FUM * grauF(f) + .55 - Math.hypot(cam.position.x - f.x, cam.position.y - f.y, cam.position.z - f.z)) / .5, 0, 1)); $('nafumaca').style.opacity = fu * .97;
   setasTick(dt);
-  if (relogio > avisoAte) $('aviso').textContent = '';
+  if (relogio > avisoAte && $('aviso').firstChild) $('aviso').textContent = '';
+  if (at >= miniEm) { miniEm = at + 30; pintaMapa($('mini').firstElementChild, minis[mapa][0]); if (!$('grande').hidden) pintaMapa($('grande').firstElementChild, minis[mapa][1]); }
   if (at < hudEm) return; hudEm = at + 90;
-  $('hp').textContent = Math.ceil(v.hp); $('barra').firstElementChild.style.width = v.hp + '%'; $('barra').firstElementChild.style.background = v.hp > 55 ? '#3ecb7a' : v.hp > 28 ? '#ffb52e' : '#ff4d4d';
-  $('an').textContent = a.nome; const sm = document.createElement('small'); sm.textContent = ' / ' + a.pente; $('mun').replaceChildren(v.rec ? 'recarregando' : a.faca ? '∞' : String(v.mun[v.w]), v.rec || a.faca ? '' : sm); $('mun').style.fontSize = v.rec ? '24px' : '';
-  $('slots').replaceChildren(...v.kit.map((w, i) => { const s = el('i', i + 1); s.style.setProperty('--c', ARMAS[w].cor); if (w === v.w) s.className = 'on'; return s; }));
-  $('pips').hidden = !(v.pip[0] || v.pip[1]); $('pip0').hidden = !v.pip[0]; $('pip1').hidden = !v.pip[1]; $('pip0').lastChild.textContent = ' Smoke ' + v.pip[0]; $('pip1').lastChild.textContent = ' Bang ' + v.pip[1];
-  $('sala').textContent = M.salaEm(v.x, v.z); $('dica').hidden = !(dutoPerto(eu) >= 0 && relogio > eu.duto && !eu.morto); $('dica').textContent = 'E para entrar no duto'; hudBomba(); $('milho').hidden = !modoB(); if (modoB()) { $('gmilho').textContent = v.milho; $('avental').hidden = !(v.avental > 0); $('avental').textContent = 'Avental ' + Math.ceil(v.avental); $('luva').hidden = !v.luva; if (!loja && podeComprar(eu)) { $('dica').hidden = false; $('dica').textContent = 'B para abrir a loja'; } }
-  const troca = paraTrocar(); if (troca) { $('dica').hidden = false; $('dica').textContent = (noLugar(eu, troca.w) === undefined ? 'E para pegar: ' : 'E para trocar por: ') + ARMAS[troca.w].nome; }
-  if (olhado) { $('dica').hidden = false; $('dica').textContent = 'Você está vendo ' + olhado.nome + (olhado.usa && pl ? pl.s === 0 ? ', plantando a bomba' : ', desarmando a bomba' : '') + (assistiveis().length > 1 ? '. Clique para trocar' : ''); }
-  const pl = placar(), i = pl.indexOf(eu), vis = pl.slice(0, 4); if (i > 3) vis[3] = eu; $('rank').replaceChildren(...vis.map(e => { const d = document.createElement('div'); if (e === eu) d.className = 'eu'; d.append(bolinha(corDe(e)), el('span', e.nome), el('b', e.k)); d.lastChild.className = 'num'; return d; }), el('small', 'Segure Tab: kills e mortes'));
-  pintaMapa($('mini').firstElementChild, minis[mapa][0]); if (!$('grande').hidden) pintaMapa($('grande').firstElementChild, minis[mapa][1]); if (!$('tabela').hidden) tabela();
+  poeTx('hp', Math.ceil(v.hp)); $('barra').firstElementChild.style.width = v.hp + '%'; $('barra').firstElementChild.style.background = v.hp > 55 ? '#3ecb7a' : v.hp > 28 ? '#ffb52e' : '#ff4d4d';
+  poeTx('an', a.nome); muda('mun', [v.w, v.rec ? 'r' : v.mun[v.w]].join(), () => { const sm = document.createElement('small'); sm.textContent = ' / ' + a.pente; $('mun').replaceChildren(v.rec ? 'recarregando' : a.faca ? '∞' : String(v.mun[v.w]), v.rec || a.faca ? '' : sm); $('mun').style.fontSize = v.rec ? '24px' : ''; });
+  muda('slots', v.kit.join() + '/' + v.w, () => $('slots').replaceChildren(...v.kit.map((w, i) => { const s = el('i', i + 1); s.style.setProperty('--c', ARMAS[w].cor); if (w === v.w) s.className = 'on'; return s; })));
+  $('pips').hidden = !(v.pip[0] || v.pip[1]); $('pip0').hidden = !v.pip[0]; $('pip1').hidden = !v.pip[1]; muda('pips', v.pip.join(), () => { $('pip0').lastChild.textContent = ' Smoke ' + v.pip[0]; $('pip1').lastChild.textContent = ' Bang ' + v.pip[1]; });
+  poeTx('sala', M.salaEm(v.x, v.z)); dica.hidden = !(dutoPerto(eu) >= 0 && relogio > eu.duto && !eu.morto); dica.textContent = 'E para entrar no duto'; hudBomba(); $('milho').hidden = !modoB(); if (modoB()) { poeTx('gmilho', v.milho); $('avental').hidden = !(v.avental > 0); poeTx('avental', 'Avental ' + Math.ceil(v.avental)); $('luva').hidden = !v.luva; if (!loja && podeComprar(eu)) { dica.hidden = false; dica.textContent = 'B para abrir a loja'; } }
+  const troca = paraTrocar(); if (troca) { dica.hidden = false; dica.textContent = (noLugar(eu, troca.w) === undefined ? 'E para pegar: ' : 'E para trocar por: ') + ARMAS[troca.w].nome; }
+  if (olhado) { dica.hidden = false; dica.textContent = 'Você está vendo ' + olhado.nome + (olhado.usa && pl ? pl.s === 0 ? ', plantando a bomba' : ', desarmando a bomba' : '') + (assistiveis().length > 1 ? '. Clique para trocar' : ''); }
+  const pl = placar(), i = pl.indexOf(eu), vis = pl.slice(0, 4); if (i > 3) vis[3] = eu; muda('rank', vis.map(e => [e.id, e.k, e.nome, corDe(e)]).join('/'), () => $('rank').replaceChildren(...vis.map(e => { const d = document.createElement('div'); if (e === eu) d.className = 'eu'; d.append(bolinha(corDe(e)), el('span', e.nome), el('b', e.k)); d.lastChild.className = 'num'; return d; }), el('small', 'Segure Tab: kills e mortes')));
+  $('dica').hidden = dica.hidden; if (!dica.hidden) poeTx('dica', dica.textContent); if (!$('tabela').hidden && at > tabEm) { tabEm = at + 250; tabela(); }
 }
 
 // ---------- menu ----------
@@ -798,11 +823,12 @@ const pArmas = () => { $('armas').textContent = 'Armas: ' + cfg.armas.map(i => A
 function abreEsc() { esc = [...cfg.armas]; $('escnota').textContent = jogando ? 'As novas armas chegam quando você renascer.' : 'Você leva 3 para a partida. O número é a tecla de cada uma.'; pintaEsc(); $('escolha').hidden = false; }
 function fotos() { // retrato de cada arma, tirado com o próprio motor do jogo
   const c = new T.Scene(), k = new T.OrthographicCamera(-1, 1, 1, -1, .1, 10); c.background = new T.Color('#ffffff'); luzes(c).position.set(3, 4, -2); render.setPixelRatio(1); render.setSize(640, 300, false);
-  ARMAS.forEach((a, i) => { const g = fazArma(i); g.remove(g.userData.p.clarao); if (g.userData.p.cart) g.remove(g.userData.p.cart); c.add(g); const x = new T.Box3().setFromObject(g), m = x.getCenter(new T.Vector3()), t = x.getSize(new T.Vector3()), h = Math.max(t.z / 2 / 2.133, t.y / 2) * 1.16; Object.assign(k, { left: -h * 2.133, right: h * 2.133, top: h, bottom: -h }); k.updateProjectionMatrix(); k.position.set(5, m.y + .7, m.z - .5); k.lookAt(m); render.clear(); render.render(c, k); cartas[i].cv.getContext('2d').drawImage(render.domElement, 0, 0, 320, 150); c.remove(g); });
+  ARMAS.forEach((a, i) => { const g = fazArma(i); c.add(g); const x = new T.Box3().setFromObject(g), m = x.getCenter(new T.Vector3()), t = x.getSize(new T.Vector3()), h = Math.max(t.z / 2 / 2.133, t.y / 2) * 1.16; Object.assign(k, { left: -h * 2.133, right: h * 2.133, top: h, bottom: -h }); k.updateProjectionMatrix(); k.position.set(5, m.y + .7, m.z - .5); k.lookAt(m); render.clear(); render.render(c, k); cartas[i].cv.getContext('2d').drawImage(render.domElement, 0, 0, 320, 150); c.remove(g); });
 }
 $('levar').onclick = () => { cfg.armas = [...esc]; guarda('armas', JSON.stringify(esc)); $('escolha').hidden = true; pArmas(); if (!jogando) modelo.setArma(esc[0]); }; pArmas(); $('armas').onclick = abreEsc; $('desiste').onclick = () => { $('escolha').hidden = true; }; $('trocar').onclick = abreEsc;
 const pCheia = () => { $('cheia').textContent = 'Tela cheia: ' + (cfg.cheia ? 'sim' : 'não'); }; pCheia(); $('cheia').onclick = () => { cfg.cheia = !cfg.cheia; guarda('cheia', cfg.cheia ? 1 : 0); pCheia(); if (!cfg.cheia && document.fullscreenElement) document.exitFullscreen(); };
 const pSuave = () => { $('suave').textContent = 'Clarão da bang: ' + (cfg.suave ? 'escuro' : 'branco'); $('clarao').className = cfg.suave ? 'suave' : ''; }; pSuave(); $('suave').onclick = () => { cfg.suave = !cfg.suave; guarda('suave', cfg.suave ? 1 : 0); pSuave(); };
+const pQuali = () => { $('quali').textContent = 'Gráficos: ' + QUALI[cfg.quali]; }; pQuali(); $('quali').onclick = () => { cfg.quali = (cfg.quali + 1) % 4; guarda('quali', cfg.quali); auto.i = 0; auto.trava = 0; pQuali(); poeQuali(); };
 $('volta').onclick = fechaPausa; $('sair').onclick = sai; $('sens').value = cfg.sens; $('sens').oninput = () => { cfg.sens = +$('sens').value; guarda('sens', cfg.sens); };
 $('mudo').onclick = () => { $('mudo').textContent = Som.alternaMudo() ? 'Som desligado' : 'Som ligado'; };
 // ---------- menu de partidas ----------
@@ -853,10 +879,26 @@ conecta().catch(() => { rede.situacao = 'negado'; mostraRede(); }); setInterval(
 document.addEventListener('visibilitychange', () => rede.publica(estado()));
 
 // ---------- laço principal ----------
-function remoto(e) { // desenha ~110 ms no passado, entre duas posições recebidas
-  const s = e.snaps; if (!s.length) return; const t = performance.now() - (e.atraso || 110); let i = s.length - 1; while (i > 0 && s[i].t > t) i--; const a = s[i], b = s[i + 1] || a, k = b === a ? 0 : lim((t - a.t) / (b.t - a.t), 0, 1);
-  const ox = e.x, oz = e.z; if (Math.hypot(a.x - b.x, a.z - b.z) > 4) { e.x = b.x; e.y = b.y; e.z = b.z; } else { e.x = a.x + (b.x - a.x) * k; e.y = a.y + (b.y - a.y) * k; e.z = a.z + (b.z - a.z) * k; }
-  e.yaw = a.yaw + ((((b.yaw - a.yaw) % (2 * PI)) + 3 * PI) % (2 * PI) - PI) * k; e.pit = a.pit + (b.pit - a.pit) * k; return [e.x - ox, e.z - oz];
+const volta2 = a => ((a % (2 * PI)) + 3 * PI) % (2 * PI) - PI; // ângulo entre -PI e PI
+function remoto(e, dt) { // desenha um pouco no passado, entre duas posições recebidas; se faltar notícia, segue em frente por até 0,18 s
+  const s = e.snaps; if (!s.length) return; e.at ??= e.alvoAtraso || 110; e.at += lim((e.alvoAtraso || 110) - e.at, -dt * 60, dt * 150);
+  const t = performance.now() - e.at; let i = s.length - 1; while (i > 0 && s[i].t > t) i--; const a = s[i], b = s[i + 1], ox = e.x, oy = e.y, oz = e.z; let x = a.x, y = a.y, z = a.z, yaw = a.yaw, pit = a.pit, pulou = false;
+  if (b) {
+    const k = lim((t - a.t) / (b.t - a.t || 1), 0, 1); if (Math.hypot(a.x - b.x, a.z - b.z) > 4) { x = b.x; y = b.y; z = b.z; pulou = true; } else {
+      const p = s[i - 1], n = s[i + 2], h = b.t - a.t, liga = (c, d) => { // curva que passa pelos pontos com velocidade contínua
+        const m = b[c] - a[c], v0 = p && a.t - p.t < 300 ? (b[c] - p[c]) / (b.t - p.t) * h : m, v1 = n && n.t - b.t < 300 ? (n[c] - a[c]) / (n.t - a.t) * h : m, q = Math.abs(m) * 1.6 + .02, k2 = k * k, k3 = k2 * k;
+        return a[c] * (2 * k3 - 3 * k2 + 1) + b[c] * (3 * k2 - 2 * k3) + lim(v0, -q, q) * (k3 - 2 * k2 + k) + lim(v1, -q, q) * (k3 - k2);
+      };
+      const perto = (!p || Math.hypot(p.x - a.x, p.z - a.z) < 4) && (!n || Math.hypot(n.x - b.x, n.z - b.z) < 4); if (perto) { x = liga('x'); z = liga('z'); } else { x += (b.x - a.x) * k; z += (b.z - a.z) * k; } y += (b.y - a.y) * k;
+    }
+    yaw = a.yaw + volta2(b.yaw - a.yaw) * k; pit = a.pit + (b.pit - a.pit) * k;
+  } else if (i && t > a.t && !e.morto) { // passou da última notícia
+    const p = s[i - 1], h = a.t - p.t, q = Math.min(t - a.t, 180) / h; if (h > 0 && h < 400 && Math.hypot(a.x - p.x, a.z - p.z) < 4) { const c = { x: x + (a.x - p.x) * q, y, z: z + (a.z - p.z) * q }; M.empurra(c, RAIO, ALT); x = c.x; z = c.z; e.adiante = true; }
+  }
+  if (e.adiante && (b || a !== e.ultimo)) { const dx = ox - x, dz = oz - z; e.adiante = !b && e.adiante; if (Math.hypot(dx, dz) < 2.5) { e.ex = dx; e.ez = dz; } } e.ultimo = a; // chegou notícia: o que faltava some aos poucos
+  if (pulou || Math.hypot(x - ox, z - oz) > 4) e.ex = e.ez = 0; const some = Math.exp(-dt * 11); e.ex = (e.ex || 0) * some; e.ez = (e.ez || 0) * some; e.x = x + e.ex; e.y = y; e.z = z + e.ez; e.yaw = yaw; e.pit = pit;
+  const f = a.f; e.chao = !!(f & 1); e.danca = !!(f & 2); e.corre = !!(f & 32); if (f & 64 && !e.desliza) somEm('desliza', e.x, e.z); e.desliza = !!(f & 64); e.agacha = !!(f & 128);
+  return pulou || Math.hypot(e.x - ox, e.z - oz) > 3 ? [0, 0] : [e.x - ox, e.z - oz];
 }
 function simula(dt) {
   relogio += dt; esperaTick(); rodadaTick(dt); if (!eu) return;
@@ -881,11 +923,12 @@ function pisa(e, dt) { // passos: agachado e no deslize não faz barulho, corren
 }
 function desenhaEnts(dt) {
   for (const e of ents.values()) {
-    let dx = e.vx * dt, dz = e.vz * dt; if (!e.meu) { const r = remoto(e); if (r) [dx, dz] = r; if (dt > 0) { e.vx = lim(dx / dt, -14, 14); e.vz = lim(dz / dt, -14, 14); } }
+    let dx = e.vx * dt, dz = e.vz * dt; if (!e.meu) { const r = remoto(e, dt); if (r) [dx, dz] = r; if (dt > 0) { e.vx = lim(dx / dt, -14, 14); e.vz = lim(dz / dt, -14, 14); } }
     const v = dt > 0 ? Math.min(14, Math.hypot(dx, dz) / dt) : 0; e.vel += (v - e.vel) * Math.min(1, dt * 14); const s = Math.sin(e.yaw), c = Math.cos(e.yaw), n = v || 1; const fr = v > .3 ? (-s * dx - c * dz) / dt / n : 0, la = v > .3 ? (c * dx - s * dz) / dt / n : 0; e.frente += (fr - e.frente) * Math.min(1, dt * 12); e.lado += (la - e.lado) * Math.min(1, dt * 12);
     pisa(e, dt); e.tiro = Math.max(0, e.tiro - dt * ARMAS[e.w].decai); e.dor = Math.max(0, e.dor - dt * 4.5); const b = e.b, r = b.raiz; b.setArma(e.w); r.position.set(e.x, e.y, e.z); r.rotation.y = e.yaw;
     const mt = e.morto ? relogio - e.morto : -1; let vis = e !== visto() || terceira, esc = 1;
     if (mt >= 0) { if (mt < .16) { esc = 1 + mt * 3.2; r.rotation.z = Math.sin(mt * 60) * .15; } else { vis = false; if (!e.estourou && mt < 1) { e.estourou = true; nuvem(e.x, e.y + .8, e.z, 34, [CORES[corDe(e)], '#fff', '#ffd23f', '#ff5ca8', '#3fe0ff'], 6, .15, .9); fala('PUF!', e.x, e.y + 1.3, e.z, CORES[corDe(e)], 1.1, .8); } } } else { r.rotation.z = 0; e.estourou = false; }
+    if (vis) { const d = Math.hypot(e.x - cam.position.x, e.z - cam.position.z) * cam.fov / 80, l = b.longe ? d > 9 : d > 11; if (l !== !!b.longe) b.detalhe(l); }
     if (relogio < e.prot && Math.floor(relogio * 10) % 2) vis = vis && e === eu; r.visible = vis; r.scale.setScalar(esc);
     if (vis || mt < 0) { estAnim.vel = e.vel; estAnim.frente = e.frente; estAnim.lado = e.lado; estAnim.chao = e.chao; estAnim.corre = e.corre && e.vel > 5; estAnim.desliza = e.desliza; estAnim.agacha = e.agacha; estAnim.mira = e.pit; estAnim.danca = e.danca; estAnim.tiro = e.tiro; estAnim.dor = e.dor; estAnim.rec = fracRec(e); b.anima(dt, relogio + (e.cor * .013), estAnim); }
     if (e.desliza && mt < 0 && (e.po -= dt) < 0) { e.po = .035; nuvem(e.x, e.y + .08, e.z, 2, ['#fff', '#cfd8ea'], 1.4, .11, .35, -1); }
@@ -894,30 +937,36 @@ function desenhaEnts(dt) {
   mostraBomba();
 }
 function recuaCam(px, py, pz, yaw, pit, dist) { const d = dirDe(yaw, pit).negate(), t = Math.min(dist, M.raio(px, py, pz, d.x, d.y, d.z, dist) - .25); cam.position.set(px + d.x * t, Math.max(.3, py + d.y * t), pz + d.z * t); cam.rotation.set(pit, yaw, 0); }
+// tudo que balança segue uma fase que só anda para a frente, e cada mudança de estado entra aos poucos: nada pula na tela
+const mao = { fase: 0, corre: 0, chao: 1, desl: 0, zoom: 0, rec: 0, vy: 0, queda: 0, baque: 0 }, deMorte = { p: new T.Vector3(), q: new T.Quaternion(), t: 0 };
 function camera(dt) {
-  const v = visto(), zoom = mirando(v); terceira = !!(v.danca || (eu.morto && !olhado) || fim); trocaVM(); const lun = zoom && ARMAS[v.w].luneta && !v.rec; let fov = terceira || !zoom ? (terceira ? 80 : v.desliza ? 94 : v.corre && v.vel > 5 ? 88 : 80) : lun ? 20 : 48;
+  const era3 = terceira;
+  const v = visto(), zoom = mirando(v); terceira = !!(v.danca || (eu.morto && !olhado) || fim); trocaVM(); const li = k => 1 - Math.exp(-dt * k), vai = (k, a, q) => { mao[k] += (a - mao[k]) * li(q); };
+  vai('corre', v.corre && v.vel > 5 && !v.desliza ? 1 : 0, 9); vai('chao', v.chao ? 1 : 0, 14); vai('desl', v.desliza ? 1 : 0, 13); vai('zoom', zoom ? 1 : 0, 14); vai('vy', v.vy || 0, 18); vai('queda', 0, 9); vai('baque', mao.queda, 26); mao.fase += dt * (11 + 4 * mao.corre);
+  if (terceira && !era3) { deMorte.p.copy(cam.position); deMorte.q.copy(cam.quaternion); deMorte.t = 1; } else if (!terceira && era3) { deMorte.p.copy(cam.position); deMorte.q.copy(cam.quaternion); deMorte.t = v === eu && !fim && cam.position.distanceTo(v) < 5 ? 1 : 0; } const lun = zoom && ARMAS[v.w].luneta && !v.rec; let fov = terceira || !zoom ? (terceira ? 80 : v.desliza ? 94 : v.corre && v.vel > 5 ? 88 : 80) : lun ? 20 : 48;
   if (fim && ents.has(fim.e.id)) { const e = fim.e; recuaCam(e.x, e.y + 1.1, e.z, (relogio - fim.t) * .5 + e.yaw + PI, -.18, 3.4); fov = 62; }
   else if (eu.morto && modoB() && !olhado && relogio - eu.morto > VOLTA - .4) { // o time todo caiu
     if (pl && pl.s >= 1) recuaCam(pl.x, 1.2, pl.z, relogio * .25, -.35, 5); else recuaCam(eu.x, eu.y + 1.3, eu.z, eu.yaw, -.3, 3.5);
   }
   else if (eu.morto && !olhado) { const q = eu.agressor; if (q && q !== eu) { const a = Math.atan2(eu.x - q.x, eu.z - q.z), d = ((a - eu.yaw) % (2 * PI) + 3 * PI) % (2 * PI) - PI; eu.yaw += d * Math.min(1, dt * 4); } recuaCam(eu.x, eu.y + 1.3, eu.z, eu.yaw, -.3, 3.5); }
   else if (v.danca) recuaCam(v.x, v.y + 1.25, v.z, v.yaw + PI + Math.sin(relogio * .6) * .5, -.15, 3.1);
-  else { olhoY += (v.y - olhoY) * Math.min(1, dt * (Math.abs(v.y - olhoY) > .5 ? 40 : 18)); olhoA += (altOlho(v) - olhoA) * Math.min(1, dt * 14); const cor = v.corre && v.vel > 5 && !v.desliza; const bob = v.chao && !v.desliza ? Math.sin(relogio * (cor ? 15 : 11)) * (cor ? .045 : .025) * Math.min(1, v.vel / 5) : 0; cam.position.set(v.x, olhoY + olhoA + bob, v.z); cam.rotation.set(v.pit, v.yaw, -v.lado * .012 + (OLHO - olhoA) * .16); }
+  else { olhoY += (v.y - olhoY) * Math.min(1, dt * (Math.abs(v.y - olhoY) > .5 ? 40 : 18)); olhoA += (altOlho(v) - olhoA) * Math.min(1, dt * 14); const bob = Math.sin(mao.fase) * (.025 + .02 * mao.corre) * Math.min(1, v.vel / 5) * mao.chao * (1 - mao.desl); cam.position.set(v.x, olhoY + olhoA + bob, v.z); cam.rotation.set(v.pit, v.yaw, -v.lado * .012 + (OLHO - olhoA) * .16); }
+  if (deMorte.t > 0) { deMorte.t = Math.max(0, deMorte.t - dt / (terceira ? .35 : .16)); const k = deMorte.t * deMorte.t * (3 - 2 * deMorte.t); cam.position.lerp(deMorte.p, k); cam.quaternion.slerp(deMorte.q, k); } // entra e sai da visão de fora sem corte
   cam.fov += (fov - cam.fov) * Math.min(1, dt * 12); cam.clearViewOffset(); cam.updateProjectionMatrix();
   // arma na mão: balanço, coice, recarga girando
   if (olhado) { if (v.tiro > v.tiroAnt + .1) coice += ARMAS[v.w].recuo * .7; v.tiroAnt = v.tiro; segueOlhado(v); }
   coice = Math.max(0, coice - coice * dt * 11 - dt * .2); sobe = Math.max(0, sobe - dt * 4.5); balanco.x += (0 - balanco.x) * Math.min(1, dt * 9); balanco.y += (0 - balanco.y) * Math.min(1, dt * 9); vm.visible = !terceira && !lun;
-  const q = Math.floor(relogio * 24) / 24, a = Math.min(1, v.vel / 5) * (v.chao ? 1 : .3), rr0 = fracRec(v), ab = rr0 >= 0 ? Math.min(1, Math.sin(rr0 * PI) * 1.6) : 0, z = zoom ? .55 : 1;
-  vm.position.set(.25 * z + Math.cos(q * 5.5) * .018 * a - lim(balanco.x, -.06, .06), -.235 + Math.abs(Math.sin(q * 5.5)) * .022 * a - sobe * sobe * .35 + ab * .05 + lim(balanco.y, -.05, .05) + lim(-v.vy * .006, -.05, .05), ARMAS[vmN].vz + coice * .1);
-  vm.rotation.set(coice * .16 + ab * .35 - sobe * .7, .05 + lim(balanco.x, -.1, .1) * 2, -v.lado * .06 + ab * .45); peso += ((v.corre && v.vel > 5 && !v.desliza && !v.rec ? 1 : 0) - peso) * Math.min(1, dt * 11); const bal = Math.sin(q * 7.5); vm.position.x += peso * (-.07 + bal * .035); vm.position.y += peso * (-.05 + Math.abs(bal) * .03); vm.rotation.x -= peso * .28; vm.rotation.y += peso * (.62 + bal * .1); vm.rotation.z += peso * .22 + (v.desliza ? .35 : 0); animaArma(vmArma, v.tiro, rr0, mL); vmArma.userData.p.clarao.scale.multiplyScalar(.6); l2.position.copy(mL); l2.position.y -= .01; l2.visible = vmN !== 5; if (vmN === 5) { const g = v.tiro > 0 ? Math.sin(PI * Math.min(1, (1 - v.tiro) * 1.5)) : 0; vm.position.x -= g * .3; vm.position.z -= g * .16; vm.position.y += .05 + g * .06; vm.rotation.x += .45 - g * .45; vm.rotation.y += g * 1.1 - .25; vm.rotation.z += -.25 - g * .5; }
+  const q = mao.fase * .5, a = Math.min(1, v.vel / 5) * (.3 + .7 * mao.chao), rr0 = fracRec(v); vai('rec', rr0 >= 0 ? Math.min(1, Math.sin(rr0 * PI) * 1.6) : 0, 22); const ab = mao.rec, z = 1 - .45 * mao.zoom;
+  vm.position.set(.25 * z + Math.cos(q) * .018 * a - lim(balanco.x, -.06, .06), -.235 + Math.sin(q) ** 2 * .022 * a - sobe * sobe * .35 + ab * .05 + lim(balanco.y - mao.baque * .09, -.07, .05) + lim(-mao.vy * .006, -.05, .05), ARMAS[vmN].vz + coice * .1);
+  vm.rotation.set(coice * .16 + ab * .35 - sobe * .7, .05 + lim(balanco.x, -.1, .1) * 2, -v.lado * .06 + ab * .45); peso += ((v.corre && v.vel > 5 && !v.desliza && !v.rec ? 1 : 0) - peso) * Math.min(1, dt * 11); const bal = Math.sin(q); vm.position.x += peso * (-.07 + bal * .035); vm.position.y += peso * (-.05 + bal * bal * .03); vm.rotation.x -= peso * .28; vm.rotation.y += peso * (.62 + bal * .1); vm.rotation.z += peso * .22 + .35 * mao.desl; animaArma(vmArma, v.tiro, rr0, mL, .6); l2.position.copy(mL); l2.position.y -= .01; l2.visible = vmN !== 5; if (vmN === 5) { const g = v.tiro > 0 ? Math.sin(PI * Math.min(1, (1 - v.tiro) * 1.5)) : 0; vm.position.x -= g * .3; vm.position.z -= g * .16; vm.position.y += .05 + g * .06; vm.rotation.x += .45 - g * .45; vm.rotation.y += g * 1.1 - .25; vm.rotation.z += -.25 - g * .5; }
 }
-let ant = 0, olhoA = OLHO, lento = 0, quadros = 0;
+let ant = 0, olhoA = OLHO, passoEm = 0;
 function quadro(ms) {
-  requestAnimationFrame(quadro); const bruto = (ms - ant) / 1000; ant = ms; passo(Math.min(.05, bruto || 0));
-  if (document.hidden || bruto > .5) return; quadros++; lento += bruto; if (quadros === 90) { if (lento / 90 > .026 && escala > .6) { escala = Math.max(.6, escala * .8); tamanho(); } quadros = 0; lento = 0; }
+  requestAnimationFrame(quadro); const bruto = ms - ant; ant = ms; passo(Math.min(.05, bruto / 1000 || 0)); if (!document.hidden) ajustaQuali(bruto, ms);
 }
 let am = 0;
 function passo(dt) {
+  passoEm = performance.now();
   if (jogando) {
     recebe(); if (!eu) return; const parado = pausa && ![...pares.values()].some(p => p.a), d = parado ? 0 : dt; if (d) { simula(d); if ((am += d) > .5) { am = 0; ajustaBots(); } } if (!eu) return; escolheOlhado(); desenhaEnts(d || 1e-6); camera(d); cam.updateMatrixWorld(); marcaTela(); fxTick(d); hud(dt);
   } else {
@@ -929,13 +978,23 @@ function passo(dt) {
   for (const k of kits) { k.m.visible = k.volta < relogio; k.m.rotation.y = relogio * 1.5; k.m.position.y = .6 + Math.sin(relogio * 2.5) * .08; } for (const f of M.animados) f(relogio);
   desenha();
 }
-function desenha() { if (window.SEM_DESENHO) return; render.clear(); render.render(cena, cam); if (jogando) { render.clearDepth(); render.render(cena2, cam2); } }
+const vL = new T.Vector3();
+function contornoPerto() { for (const b of grupos[mapa].bordas) { const e = b.userData.longe; b.visible = contornoAte === Infinity || !jogando || vL.copy(e.center).sub(cam.position).length() - e.radius < contornoAte; } }
+// Mostra uma vez, atrás do menu, tudo que pode aparecer no jogo. A placa de vídeo prepara cada coisa agora, e não no meio de um tiroteio.
+function aquece() {
+  const extra = [comContorno(gGranada), ...gPip.map(comContorno)], sp = new T.Sprite(new T.SpriteMaterial({ map: texto('PUF!', '#ffd23f'), depthWrite: false })); cena.add(...extra, sp); for (const a of ARMAS) if (!a.faca) texto(a.fala, a.cor); for (const [t, c] of [['CABUM!', '#ff9d3c'], ['PLIM!', '#fff3b0'], ['POC POC POC!', '#fff0cf']]) texto(t, c); for (const x of texs.values()) render.initTexture(x);
+  for (let i = 0; i < 3; i++) { const m = comContorno(gFum); cena.add(m); livresF.push(m); } ARMAS.forEach((_, i) => { if (i !== 5) guardadas[i].push(armaNoChao(i)); armasVM[i] ||= fazArma(i); }); for (let h = 0; h < 6; h++) modelo.setVisual(h); modelo.setVisual(cfg.visual); vm.add(...armasVM, ...parDeBracos());
+  const era = []; for (const c of [cena, cena2]) c.traverse(o => { era.push([o, o.visible, o.frustumCulled]); if (!grupos.includes(o)) o.visible = true; o.frustumCulled = false; });
+  render.setPixelRatio(1); render.setSize(160, 90, false); for (const k of [1, 0]) { poeMapa(k); render.shadowMap.needsUpdate = true; render.clear(); render.render(cena, cam); } render.clearDepth(); render.render(cena2, cam2);
+  for (const [o, v, f] of era) { if (!grupos.includes(o)) o.visible = v; o.frustumCulled = f; } for (const l of guardadas) for (const g of l) g.visible = false; for (const m of livresF) m.visible = false; cena.remove(...extra, sp); vm.clear(); vmN = -1; l1 = null;
+}
+function desenha() { if (window.SEM_DESENHO) return; contornoPerto(); render.clear(); render.render(cena, cam); if (jogando) { render.clearDepth(); render.render(cena2, cam2); } }
 
 async function comeca() {
   const fl = $('fonte'); if (!fl.sheet) await new Promise(r => { fl.addEventListener('load', r); fl.addEventListener('error', r); setTimeout(r, 3000); }); fl.media = 'all';
   try { await Promise.race([document.fonts.load('40px "Lilita One"', 'Áçã'), new Promise(r => setTimeout(r, 2500))]); } catch (e) { /* segue com a fonte padrão */ }
-  for (const k of [1, 0]) { poeMapa(k); const c = botMapa[k].firstChild; c.getContext('2d').drawImage(minis[k][0], 0, 0, c.width, c.height); } fotos(); fotosLoja(); tamanho(); render.shadowMap.needsUpdate = true;
-  if (TESTE) Object.assign(window, { J: { M, bomba: { get soltas() { return todasSoltas(); }, jogaPip, claraoEm, fumacas, fumacaEntre, cegueira, voando, get olhado() { return olhado; }, get marcas() { return [marcaX > 0, dorT > 0, setas.size]; }, solta, pede, largaArma, compra, podeComprar, conduz, comecaRodada, podeUsar, ataca, poeTime, doTime }, get pl() { return pl; }, set pl(v) { pl = v; }, mudaMapa, mudaConf, partidas, get conf() { return conf; }, get partida() { return partida; }, get mapa() { return mapa; }, get voto() { return voto; }, ents, pares, cam, passo, entra, desenha, atira, fere, acerta, granadas, mira, eventos, estado, tecla, sai, cfg, set zoom(v) { zoom = v; }, get eu() { return eu; }, get rede() { return rede; }, get EU() { return EU; }, get relogio() { return relogio; }, set danca(v) { eu.danca = v; }, get fim() { return fim; }, get rodada() { return rodada; } } });
+  for (const k of [1, 0]) { poeMapa(k); const c = botMapa[k].firstChild; c.getContext('2d').drawImage(minis[k][0], 0, 0, c.width, c.height); } fotos(); fotosLoja(); aquece(); esqueceFormas(); poeQuali(); tamanho(); render.shadowMap.needsUpdate = true;
+  if (TESTE) Object.assign(window, { J: { vm, desliza, M, render, auto, ajustaQuali, mao, aquece, bomba: { get soltas() { return todasSoltas(); }, jogaPip, claraoEm, fumacas, fumacaEntre, cegueira, voando, get olhado() { return olhado; }, get marcas() { return [marcaX > 0, dorT > 0, setas.size]; }, solta, pede, largaArma, compra, podeComprar, conduz, comecaRodada, podeUsar, ataca, poeTime, doTime }, get pl() { return pl; }, set pl(v) { pl = v; }, mudaMapa, mudaConf, partidas, get conf() { return conf; }, get partida() { return partida; }, get mapa() { return mapa; }, get voto() { return voto; }, ents, pares, cam, passo, entra, desenha, atira, fere, acerta, granadas, mira, eventos, estado, tecla, sai, cfg, set zoom(v) { zoom = v; }, get eu() { return eu; }, get rede() { return rede; }, get EU() { return EU; }, get relogio() { return relogio; }, set danca(v) { eu.danca = v; }, get fim() { return fim; }, get rodada() { return rodada; } } });
   if (!window.SEM_LACO) requestAnimationFrame(quadro);
 }
 comeca();

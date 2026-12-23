@@ -1,7 +1,7 @@
 // A nave: salas, corredores, objetos, colisão e raios.
 import * as T from './vendor/three.module.min.js';
 import { DESERTO } from './deserto.js';
-import { Pecas, caixa, bola, tubo, rosca, matVert, matBrilho, matContorno, toon } from './arte.js';
+import { Pecas, caixaLeve as caixa, bola, tubo, rosca, matVert, matBrilho, matContorno, toon } from './arte.js';
 
 export const C = 2;
 // x, y, largura, altura em células de 2 m
@@ -114,7 +114,7 @@ export function constroi(cena) {
   const mesa = (x, z, r, c) => { cl(x, 0, z, .5, .1, '#4a4468'); cl(x, 0, z, .18, .8, '#6d6790'); cl(x, .78, z, r, .14, c, r, 28); cilS(x, z, r, .92); };
   const tela = (x, y, z, w, h, ry, c) => { P.add(caixa(w + .16, h + .16, .14, .05), '#3b3560', x, y, z, 0, ry); const o = .085; G.add(new T.BoxGeometry(w, h, .02), c, x + Math.sin(ry) * o, y, z + Math.cos(ry) * o, 0, ry); for (let i = 0; i < 3; i++) G.add(new T.BoxGeometry(w * (.75 - i * .2), .04, .02), '#eafcff', x + Math.sin(ry) * (o + .01), y + h * .25 - i * h * .24, z + Math.cos(ry) * (o + .01), 0, ry); };
 
-  if (atual.monta) { atual.monta({ cena, P, bx, cl, cxS, caixaS, cilS, caixote, barril, animados, desloca }); desloca(0, 0); const m = P.malha(); m.castShadow = m.receiveShadow = true; cena.add(m); placas(cena); return; }
+  if (atual.monta) { atual.monta({ cena, P, bx, cl, cxS, caixaS, cilS, caixote, barril, animados, desloca }); desloca(0, 0); placas(cena, P); cena.add(P.blocos()); return; }
   const sala = k => { const o = leva(k, 0, 0); desloca(o.x, o.z); };
   sala(0); // móveis (coordenadas de quando foi desenhada)
   mesa(49, 12, 1.7, '#58c4d6'); cl(49, .9, 12, .42, .14, '#fff3dc', .5); cl(49, 1.02, 12, .27, .16, '#ff3b3b'); 
@@ -167,7 +167,7 @@ export function constroi(cena) {
   // Dutos
   for (const d of DUTOS) { bx(d.x, 0, d.z, 1.3, .08, 1.1, '#3f4a5e', 0, .03); for (let i = -2; i <= 2; i++) bx(d.x, .08, d.z + i * .18, 1.05, .05, .08, '#8fa0b8', 0, .02); }
 
-  const M = P.malha(); M.castShadow = M.receiveShadow = true; cena.add(M);
+  placas(cena, P); cena.add(P.blocos());
   cena.add(casco.malha(matVert, null)); cena.add(new T.Mesh(G.geo(), matBrilho));
 
   // ---- peças que se mexem ----
@@ -177,7 +177,6 @@ export function constroi(cena) {
   const esc = new Pecas().add(new T.OctahedronGeometry(.6), '#ffd23f').malha(); esc.position.set(cr.x, 1.7, cr.z); cena.add(esc);
   animados.push(t => { an.forEach((a, i) => { a.position.y = 1.7 + Math.sin(t * 1.6 + i * 2.1) * .75; a.scale.setScalar(1 + Math.sin(t * 3 + i) * .05); }); nuc.material.color.setHSL(.51, 1, .68 + Math.sin(t * 5) * .08); holo.rotation.y = t; holo.rotation.x = t * .6; esc.rotation.y = t * 1.4; esc.position.y = 1.75 + Math.sin(t * 2) * .15; });
 
-  placas(cena);
   // ---- espaço ----
   const est = [], ec = []; for (let i = 0; i < 1600; i++) { const v = new T.Vector3().randomDirection().multiplyScalar(380); est.push(v.x + 47, v.y, v.z + 30); const b = .5 + Math.random() * .5; ec.push(b, b * (.8 + Math.random() * .2), b); }
   const eg = new T.BufferGeometry(); eg.setAttribute('position', new T.Float32BufferAttribute(est, 3)); eg.setAttribute('color', new T.Float32BufferAttribute(ec, 3));
@@ -186,7 +185,7 @@ export function constroi(cena) {
   planeta(-90, 95, -140, 42, '#ff8f6b', '#ffb48a', '#ffe0a3'); planeta(210, 60, 40, 24, '#6fd6cf', '#9ff0e2'); planeta(60, 70, 230, 30, '#b48bff', '#cfb0ff');
 }
 
-function placas(cena) {
+function placas(cena, P) {
   const PI = Math.PI, viga = atual.monta ? '#8a5a34' : '#4a4468';
   const mp = new T.MeshBasicMaterial({ transparent: true });
   for (const [s, x, z, e] of atual.placas) {
@@ -195,11 +194,20 @@ function placas(cena) {
     c.fillStyle = '#1b1230'; c.font = '54px "Lilita One", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(SALAS[s].n, 256, 51);
     const tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 8; const m = mp.clone(); m.map = tx;
     for (const l of [0, PI]) { const pl = new T.Mesh(new T.PlaneGeometry(2.7, .5), m); const ry = (e === 'z' ? PI / 2 : 0) + l; pl.position.set(x + Math.sin(ry) * .09, 2.9, z + Math.cos(ry) * .09); pl.rotation.y = ry; cena.add(pl); }
-    const v = new Pecas().add(caixa(4.3, .3, .3, .06), viga, 0, .4, 0).add(caixa(2.8, .58, .14, .06), viga, 0, 0, 0).malha(); v.position.set(x, 2.9, z); if (e === 'z') v.rotation.y = PI / 2; v.castShadow = true; cena.add(v);
+    P.add(caixa(4.3, .3, .3, .06), viga, x, 3.3, z, 0, e === 'z' ? PI / 2 : 0).add(caixa(2.8, .58, .14, .06), viga, x, 2.9, z, 0, e === 'z' ? PI / 2 : 0);
   }
 }
 
 // ---------- colisão ----------
+// Sólidos perto de cada quadrado de 2 m, com 1 m de folga: quem anda só confere os vizinhos.
+let quadra = null, quadraDe = null; const NADA = [];
+function vizinhos(x, z) {
+  if (quadraDe !== solidos || quadra.n !== solidos.length) {
+    quadra = Array.from({ length: W * H }, () => []); quadra.n = solidos.length; quadraDe = solidos;
+    for (const s of solidos) { const [a, b, c, d] = s.r ? [s.cx - s.r, s.cx + s.r, s.cz - s.r, s.cz + s.r] : [s.x0, s.x1, s.z0, s.z1]; for (let j = Math.max(0, Math.floor((c - 1) / C)); j <= Math.min(H - 1, Math.floor((d + 1) / C)); j++) for (let i = Math.max(0, Math.floor((a - 1) / C)); i <= Math.min(W - 1, Math.floor((b + 1) / C)); i++) quadra[j * W + i].push(s); }
+  }
+  return quadra[Math.floor(z / C) * W + Math.floor(x / C)] || NADA;
+}
 export function empurra(e, r, alt) { // resolve círculo contra paredes e objetos
   const x0 = Math.floor((e.x - r) / C), x1 = Math.floor((e.x + r) / C), z0 = Math.floor((e.z - r) / C), z1 = Math.floor((e.z + r) / C);
   const ret = (a0, a1, b0, b1) => {
@@ -210,7 +218,7 @@ export function empurra(e, r, alt) { // resolve círculo contra paredes e objeto
     if (i === 0) e.x = a0 - r; else if (i === 1) e.x = a1 + r; else if (i === 2) e.z = b0 - r; else e.z = b1 + r;
   };
   for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (pos(x, z) < 0) ret(x * C, x * C + C, z * C, z * C + C);
-  for (const s of solidos) {
+  for (const s of vizinhos(e.x, e.z)) {
     if (e.y >= s.y1 - .36 || e.y + alt <= s.y0) continue;
     if (s.r) { const dx = e.x - s.cx, dz = e.z - s.cz, R = s.r + r, q = dx * dx + dz * dz; if (q < R * R) { const l = Math.sqrt(q) || 1e-4; e.x = s.cx + dx / l * R; e.z = s.cz + dz / l * R; } }
     else ret(s.x0, s.x1, s.z0, s.z1);
@@ -218,7 +226,7 @@ export function empurra(e, r, alt) { // resolve círculo contra paredes e objeto
 }
 export function alturaChao(x, z, y, r) {
   let h = 0;
-  for (const s of solidos) {
+  for (const s of vizinhos(x, z)) {
     if (s.y1 > y + .37 || s.y1 <= h) continue;
     if (s.r ? Math.hypot(x - s.cx, z - s.cz) < s.r + r * .6 : x > s.x0 - r * .6 && x < s.x1 + r * .6 && z > s.z0 - r * .6 && z < s.z1 + r * .6) h = s.y1;
   }

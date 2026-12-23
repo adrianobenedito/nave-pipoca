@@ -1,6 +1,6 @@
 // Oásis da Feira: mapa original a céu aberto. Praça com poço no meio, jardim dos defensores a leste e canal comprido ao sul.
 import * as T from './vendor/three.module.min.js';
-import { Pecas, caixa, bola, tubo, rosca, matVert } from './arte.js';
+import { Pecas, caixaLeve as caixa, bola, tubo, rosca, matVert } from './arte.js';
 const PI = Math.PI, AREIA = ['#eccb93', '#e4c085'];
 export const DESERTO = {
   nome: 'Oásis da Feira', W: 42, H: 26, parede: 4.2, ceu: '#f7b98a', luz: '#ffd3a1', bases: [[1, 7, 4, 6], [34, 6, 6, 7]], sitio: { x: 49, z: 26.6, r: 4.6 }, corredores: [], corredor: '', dutos: [], casa: '#5a3b3a',
@@ -151,7 +151,7 @@ export const DESERTO = {
       const fora = x < 0 || y < 0 || x + w > W || y + h > H, menor = Math.min(w, h); casa((x + w / 2) * 2, (y + h / 2) * 2, w * 2 - .7, h * 2 - .7, (menor < 2 ? 4.9 : 5.5) + (nc * 7 % 5) * (fora ? .6 : .3), nc, menor < 2 ? 0 : nc % 3); nc++;
     }
     for (const [x, z, h] of [[-5, 1, 14], [91, 46, 13]]) { V.add(tubo(1.5, h, 1.2, 14), '#f7dcae', x, h / 2, z); V.add(tubo(1.7, .5, 1.7, 14), '#a9683f', x, h, z); V.add(tubo(1, 1.8, 1, 12), '#bfe0d6', x, h + 1.1, z); V.add(new T.ConeGeometry(1.5, 2, 14), '#e8634f', x, h + 3, z); }
-    const viz = V.malha(); viz.castShadow = true; cena.add(viz);
+    cena.add(V.blocos(24));
     const D = new Pecas(); D.add(new T.CircleGeometry(320, 40), '#e9c288', 42, -.12, 26, -PI / 2); for (let i = 0; i < 16; i++) { const a = i * PI / 8 + .2, r = 90 + i * 37 % 60, k = 26 + i * 13 % 18; D.add(new T.SphereGeometry(1, 20, 10), i % 2 ? '#dfae72' : '#efc78c', 42 + Math.cos(a) * r, -4, 26 + Math.sin(a) * r, 0, -a, 0, k * .8, 11 + i * 5 % 9, k * 1.5); } cena.add(D.malha(matVert, null));
     const ceu = new T.MeshBasicMaterial({ color: '#ffe9a8' }), solz = new T.Mesh(new T.SphereGeometry(26, 28, 18), ceu); solz.position.set(-190, 95, -190); cena.add(solz);
     const mN = new T.MeshBasicMaterial({ color: '#ffe3cc' }), nuvens = Array.from({ length: 9 }, (_, i) => { const g = new T.Group(); for (const [x, y, r] of [[0, 0, 9], [10, -2, 7], [-10, -2, 7], [4, 4, 7]]) { const m = new T.Mesh(new T.SphereGeometry(r, 14, 9), mN); m.position.set(x, y, 0); m.scale.y = .6; g.add(m); } const a = i * .7; g.position.set(25 + Math.cos(a) * 210, 75 + i * 17 % 50, 16 + Math.sin(a) * 210); g.lookAt(25, g.position.y, 16); cena.add(g); return g; });

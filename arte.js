@@ -52,44 +52,108 @@ export function suavizar(geo) {
   for (let i = 0; i < p.count; i++) { const v = m.get(ks[i]).v; if (v.lengthSq() < 1e-6) v.fromBufferAttribute(n, i); v.normalize().toArray(a, i * 3); }
   geo.setAttribute('nsuave', new T.BufferAttribute(a, 3)); return geo;
 }
+// Versão pronta para juntar: sem índice e com as normais do contorno. Fica guardada na própria forma.
+const pronta = geo => geo.userData.pronta ||= suavizar(geo.index ? geo.toNonIndexed() : geo);
+const corDe = c => typeof c === 'string' && c[0] === '@' ? { r: -c[1], g: 0, b: 0 } : new T.Color(c); // '@n' = cor n da paleta do boneco
+const mM = new T.Matrix4(), mN = new T.Matrix3(), vP = new T.Vector3(), vE = new T.Vector3(), qE = new T.Quaternion(), eE = new T.Euler();
+function despeja(g, m, o, i) { // copia a forma g, transformada por m, para os vetores de o a partir do vértice i
+  const n = g.attributes.position.count, p = g.attributes.position, a = g.attributes.normal, b = g.attributes.nsuave; mN.getNormalMatrix(m);
+  for (let k = 0; k < n; k++) { const q = (i + k) * 3; vP.fromBufferAttribute(p, k).applyMatrix4(m).toArray(o.position, q); vP.fromBufferAttribute(a, k).applyMatrix3(mN).normalize().toArray(o.normal, q); vP.fromBufferAttribute(b, k).applyMatrix3(mN).normalize().toArray(o.nsuave, q); }
+  return n;
+}
+const monta = o => { const g = new T.BufferGeometry(); for (const k in o) g.setAttribute(k, new T.BufferAttribute(o[k], 3)); return g; };
 // Junta várias peças coloridas numa malha só.
 export class Pecas {
   constructor() { this.l = []; }
-  add(geo, cor, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) {
-    let g = geo.index ? geo.toNonIndexed() : geo.clone();
-    g.applyMatrix4(new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz)), new T.Vector3(sx, sy, sz)));
-    suavizar(g); this.l.push([g, new T.Color(cor)]); return this;
-  }
-  geo() {
-    let n = 0; for (const [g] of this.l) n += g.attributes.position.count;
-    const o = new T.BufferGeometry(), arr = { position: 0, normal: 0, nsuave: 0, color: 0 };
-    for (const k in arr) arr[k] = new Float32Array(n * 3);
-    let i = 0;
-    for (const [g, c] of this.l) {
-      for (const k of ['position', 'normal', 'nsuave']) arr[k].set(g.attributes[k].array, i * 3);
-      const q = g.attributes.position.count;
-      for (let j = i; j < i + q; j++) { arr.color[j * 3] = c.r; arr.color[j * 3 + 1] = c.g; arr.color[j * 3 + 2] = c.b; }
+  add(geo, cor, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) { this.l.push([geo, cor, x, y, z, rx, ry, rz, sx, sy, sz]); return this; }
+  geo(l = this.l) {
+    let n = 0, i = 0; for (const [g] of l) n += pronta(g).attributes.position.count;
+    const o = {}; for (const k of ['position', 'normal', 'nsuave', 'color']) o[k] = new Float32Array(n * 3);
+    for (const [g, cor, x, y, z, rx, ry, rz, sx, sy, sz] of l) {
+      const c = corDe(cor), q = despeja(pronta(g), mM.compose(vP.set(x, y, z), qE.setFromEuler(eE.set(rx, ry, rz)), vE.set(sx, sy, sz)), o, i);
+      for (let j = i; j < i + q; j++) { o.color[j * 3] = c.r; o.color[j * 3 + 1] = c.g; o.color[j * 3 + 2] = c.b; }
       i += q;
     }
-    for (const k in arr) o.setAttribute(k, new T.BufferAttribute(arr[k], 3));
-    return o;
+    return monta(o);
   }
   malha(mat = matVert, borda = matContorno) {
     const g = this.geo(), m = new T.Mesh(g, mat);
     if (borda) m.add(new T.Mesh(g, borda));
     return m;
   }
+  // Mapas: uma malha por quadra de t metros, para a placa de vídeo pular o que está fora da tela.
+  blocos(t = 14, borda = matContorno) {
+    const q = new Map(), r = new T.Group(); for (const p of this.l) { const k = Math.floor(p[2] / t) + ',' + Math.floor(p[4] / t); q.has(k) ? q.get(k).push(p) : q.set(k, [p]); }
+    for (const l of q.values()) { const g = this.geo(l), m = new T.Mesh(g, matVert); g.computeBoundingSphere(); m.castShadow = m.receiveShadow = true; r.add(m); if (borda) { const b = new T.Mesh(g, borda); b.userData.longe = g.boundingSphere; m.add(b); } }
+    return r;
+  }
 }
-export const caixa = (w, h, d, r = Math.min(w, h, d) * .22) => new RoundedBoxGeometry(w, h, d, 2, r);
-export const bola = (r, s = 18) => new T.SphereGeometry(r, s, Math.ceil(s * .7));
-export const tubo = (r, h, r2 = r, s = 16) => new T.CylinderGeometry(r2, r, h, s);
-export const rosca = (r, t, s = 20) => new T.TorusGeometry(r, t, 8, s);
+// As formas repetidas são feitas uma vez só. esqueceFormas solta as que serviram para montar os mapas.
+let formas = new Map(); const forma = (k, f) => { let g = formas.get(k); if (!g) formas.set(k, g = f()); return g; };
+export const esqueceFormas = () => { formas = new Map(); };
+let leve = false; const faces = s => leve ? Math.max(6, Math.round(s * .58)) : s; // versão com menos triângulos, para o que é visto de longe
+export const caixa = (w, h, d, r = Math.min(w, h, d) * .22) => leve ? caixaLeve(w, h, d, r) : forma(`c${w},${h},${d},${r}`, () => new RoundedBoxGeometry(w, h, d, 2, r));
+export const caixaLeve = (w, h, d, r = Math.min(w, h, d) * .22) => forma(`l${w},${h},${d},${r}`, () => new RoundedBoxGeometry(w, h, d, 1, r)); // um terço dos triângulos, para o cenário
+export const bola = (r, q = 18, s = faces(q)) => forma(`b${r},${s}`, () => new T.SphereGeometry(r, s, Math.ceil(s * .7)));
+export const tubo = (r, h, r2 = r, q = 16, s = faces(q)) => forma(`t${r},${h},${r2},${s}`, () => new T.CylinderGeometry(r2, r, h, s));
+export const rosca = (r, t, q = 20, s = faces(q)) => forma(`r${r},${t},${s},${leve}`, () => new T.TorusGeometry(r, t, leve ? 6 : 8, s));
 
 function peca(geo, mat, x = 0, y = 0, z = 0, borda = true) {
-  geo = geo.index ? geo.toNonIndexed() : geo; suavizar(geo);
+  geo = pronta(geo);
   const m = new T.Mesh(geo, mat); m.position.set(x, y, z);
   if (borda) m.add(new T.Mesh(geo, borda === true ? matContorno : borda));
   return m;
+}
+
+// ---------- peças móveis numa malha só ----------
+// Boneco e arma são desenhados em duas chamadas (cor e contorno): cada vértice sabe a que peça pertence (tipo.x)
+// e a posição de cada peça vai para a placa de vídeo em 'ossos'. tipo.y = cor chapada, sem sombra. tipo.z = contorno (0 sem, 1 normal, 2 junta).
+const OSSO = `attribute vec3 tipo; uniform vec4 ossos[NOSSOS];
+  vec3 noOsso(vec3 p){ int k = int(tipo.x + .5) * 3; vec4 q = vec4(p, 1.); return vec3(dot(ossos[k], q), dot(ossos[k + 1], q), dot(ossos[k + 2], q)); }
+  vec3 giraOsso(vec3 n){ int k = int(tipo.x + .5) * 3; vec3 a = ossos[k].xyz, b = ossos[k + 1].xyz, c = ossos[k + 2].xyz; return vec3(dot(cross(b, c), n), dot(cross(c, a), n), dot(cross(a, b), n)); }
+`;
+function juntaPecas(nos) { // nos: peças móveis; o que estiver pendurado nelas e não for outra peça móvel anda junto
+  const l = [], set = new Set(nos); let n = 0;
+  const poe = (m, i, mt) => {
+    if (m.isMesh && m.material !== matContorno && m.material !== matJunta) {
+      const g = pronta(m.geometry), b = m.children.find(c => c.material === matContorno || c.material === matJunta), t = b ? b.material === matJunta ? 2 : 1 : 0, dupla = m.material.side === T.DoubleSide;
+      l.push([g, mt.clone(), i, m.material, t, false]); n += g.attributes.position.count; if (dupla) { l.push([g, mt.clone(), i, m.material, 0, true]); n += g.attributes.position.count; }
+    }
+    for (const c of m.children) if (!set.has(c)) { c.updateMatrix(); poe(c, i, mt.clone().multiply(c.matrix)); }
+  };
+  nos.forEach((o, i) => poe(o, i, new T.Matrix4()));
+  const o = {}; for (const k of ['position', 'normal', 'nsuave', 'color', 'tipo']) o[k] = new Float32Array(n * 3); let i = 0;
+  for (const [g, m, osso, mat, borda, avesso] of l) {
+    const q = despeja(g, m, o, i), cg = mat.vertexColors && g.attributes.color, c = mat.pal ? { r: -mat.pal, g: 0, b: 0 } : mat.color;
+    for (let j = 0; j < q; j++) { const k = (i + j) * 3; if (cg) o.color.set([cg.getX(j), cg.getY(j), cg.getZ(j)], k); else { o.color[k] = c.r; o.color[k + 1] = c.g; o.color[k + 2] = c.b; } o.tipo[k] = osso; o.tipo[k + 1] = mat.isMeshBasicMaterial ? 1 : 0; o.tipo[k + 2] = borda; }
+    if (avesso) for (let k = i * 3; k < (i + q) * 3; k += 9) for (const a of Object.values(o)) for (let e = 0; e < 3; e++) { const t = a[k + 3 + e]; a[k + 3 + e] = a[k + 6 + e]; a[k + 6 + e] = t; }
+    if (avesso) for (let k = i * 3; k < (i + q) * 3; k++) o.normal[k] *= -1;
+    i += q;
+  }
+  return monta(o);
+}
+class Unido {
+  constructor(nos, pais, geo, paleta) {
+    this.nos = nos; this.pais = pais; this.v = new Float32Array(nos.length * 12); this.m = nos.map(() => new T.Matrix4()); const N = nos.length * 3, us = { ossos: { value: this.v }, paleta: { value: paleta || Array.from({ length: 6 }, () => new T.Color()) } };
+    const mt = this.mat = new T.MeshToonMaterial({ vertexColors: true }); mt.defines = { NOSSOS: N }; mt.customProgramCacheKey = () => 'unido' + N;
+    mt.onBeforeCompile = s => {
+      Object.assign(s.uniforms, us);
+      s.vertexShader = OSSO + 'uniform vec3 paleta[6]; varying float vAceso;\n' + s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nif (vColor.r < -.5) vColor.rgb = paleta[int(.5 - vColor.r)]; vAceso = tipo.y;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = giraOsso(objectNormal);').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = noOsso(transformed);');
+      s.fragmentShader = 'varying float vAceso;\n' + s.fragmentShader.replace('#include <gradientmap_pars_fragment>', RETICULA).replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, diffuseColor.rgb, vAceso);\n#include <opaque_fragment>');
+    };
+    const mb = new T.ShaderMaterial({ side: T.BackSide, defines: { NOSSOS: N }, uniforms: { ossos: us.ossos, cor: { value: new T.Color(TINTA) } }, fragmentShader: matContorno.fragmentShader, vertexShader: OSSO + `attribute vec3 nsuave;
+      void main(){ if (tipo.z < .5) { gl_Position = vec4(2., 2., 2., 1.); return; } vec4 p = modelViewMatrix * vec4(noOsso(position), 1.); vec3 n = giraOsso(nsuave); n = dot(n, n) > 0. ? normalize(normalMatrix * n) : vec3(0.);
+      p.xyz += n * clamp(-p.z * .0036, .007, .06); p.xyz *= 1. + (tipo.z > 1.5 ? .2 : 0.) / max(.1, -p.z); gl_Position = projectionMatrix * p; }` });
+    this.malha = new T.Mesh(geo, mt); this.borda = new T.Mesh(geo, mb);
+  }
+  poe() { // manda para o desenho a posição de cada peça; peça escondida some
+    const v = this.v; for (let i = 0; i < this.nos.length; i++) {
+      const o = this.nos[i], p = this.pais[i], k = i * 12; if (!o.visible || (p >= 0 && !this.nos[p].visible)) { v.fill(0, k, k + 12); continue; }
+      o.updateMatrix(); const m = p >= 0 ? this.m[i].multiplyMatrices(this.m[p], o.matrix) : this.m[i].copy(o.matrix), e = m.elements; for (let r = 0; r < 3; r++) { v[k + r * 4] = e[r]; v[k + r * 4 + 1] = e[4 + r]; v[k + r * 4 + 2] = e[8 + r]; v[k + r * 4 + 3] = e[12 + r]; }
+    }
+    this.borda.material.uniformsNeedUpdate = true;
+  }
+  solta() { this.mat.dispose(); this.borda.material.dispose(); }
 }
 
 // ---------- armas (apontam para -Z; peças móveis em userData.p) ----------
@@ -104,13 +168,15 @@ export const ARMAS = [
   { nome: 'Submetralhadora', dano: 8, cad: .064, pente: 35, rec: 1.4, auto: true, esp: .036, som: 'sub', cor: '#ff7ac8', cabeca: 1.4, recuo: .2, fala: 'TRRRÁ!', decai: 12, boca: -.44, luz: .16, mao: [0, -.05, -.25], maoD: .065, braco: .28, vz: -.62, capsula: true, alc: d => 1.2 - d / 34, min: .45, nota: [1, 5, 2] },
   { nome: 'Revólver', dano: 48, cad: .52, pente: 6, rec: 1.9, esp: .006, som: 'revolver', cor: '#ffb03a', cabeca: 2.1, recuo: 1.1, fala: 'BANG!', decai: 3, boca: -.42, luz: .22, mao: [-.045, -.07, -.01], maoD: .01, braco: .36, vz: -.64, nota: [4, 2, 4] }
 ];
-const ACO = '#4d5164', ESC = '#2b2d3a', CLARO = '#8d93a8', MAD = '#b06a35', MAD2 = '#8a4f27', OLIVA = '#6f7d45', LATAO = '#e8b53a';
+const v0 = new T.Vector3(), ACO = '#4d5164', ESC = '#2b2d3a', CLARO = '#8d93a8', MAD = '#b06a35', MAD2 = '#8a4f27', OLIVA = '#6f7d45', LATAO = '#e8b53a';
 function estrela(cor, r) { // clarão de gibi na boca do cano
   const f = (a, b) => { const s = new T.Shape(); for (let i = 0; i < 16; i++) { const q = i * Math.PI / 8, d = i % 2 ? b : a * (i % 4 ? .72 : 1); s[i ? 'lineTo' : 'moveTo'](Math.cos(q) * d, Math.sin(q) * d); } return new T.ShapeGeometry(s); };
   const g = new T.Group(); [[TINTA, 1.16, 1.3, 0], [cor, 1, 1, .004], ['#fffbe0', .55, .6, .008]].forEach(([c, a, b, z]) => { const m = new T.Mesh(f(r * a, r * .42 * b), new T.MeshBasicMaterial({ color: c, side: T.DoubleSide })); m.position.z = z; g.add(m); if (z) { const v = m.clone(); v.position.z = -z; g.add(v); } }); g.visible = false; return g; // colorido dos dois lados
 }
-export function fazArma(i) {
-  const H = Math.PI / 2, P = () => new Pecas(), g = new T.Group(), p = {}, poe = (k, pc, x = 0, y = 0, z = 0) => { const m = pc.malha(); m.position.set(x, y, z); m.userData.o = m.position.clone(); if (k) p[k] = m; g.add(m); return m; };
+const geoArma = [], molde = ARMAS.flatMap(() => [[], []]);
+export function fazArma(i, simples = false) { leve = simples; try { return montaArma(i, simples ? i + ARMAS.length : i); } finally { leve = false; } }
+function montaArma(i, im) { // as formas de cada arma são feitas na primeira vez; depois só se repetem
+  let nm = 0; const H = Math.PI / 2, P = () => new Pecas(), g = new T.Group(), p = {}, poe = (k, pc, x = 0, y = 0, z = 0) => { const m = new T.Mesh(molde[im][nm] ||= pc.geo(), matVert); nm++; m.add(new T.Mesh(m.geometry, matContorno)); m.position.set(x, y, z); m.userData.o = m.position.clone(); if (k) p[k] = m; g.add(m); return m; };
   const gatilho = (q, y, z) => q.add(rosca(.036, .009, 14), ESC, 0, y, z, 0, H).add(caixa(.014, .045, .014, .004), CLARO, 0, y + .008, z + .008, .25);
   if (i === 0) {
     const c = P().add(caixa(.062, .05, .27, .012), ESC, 0, -.005, -.12).add(caixa(.058, .17, .085, .018), ESC, 0, -.095, -.015, -.2).add(caixa(.064, .11, .05, .01), '#3c3f50', 0, -.095, -.013, -.2); gatilho(c, -.045, -.095); poe('', c);
@@ -148,11 +214,13 @@ export function fazArma(i) {
   const b = ARMAS[i].boca;
   if (i === 5) { p.clarao = new T.Group(); for (const [c, a, z] of [[TINTA, .1, 0], ['#ffffff', .07, .004]]) { const m = new T.Mesh(new T.RingGeometry(.36 - a, .36, 20, 1, .2, 1.9), new T.MeshBasicMaterial({ color: c, side: T.DoubleSide })); m.position.y = z; m.rotation.x = -H; p.clarao.add(m); if (z) { const v = m.clone(); v.position.y = -z; p.clarao.add(v); } } p.clarao.visible = false; }
   else { p.clarao = estrela(ARMAS[i].cor, ARMAS[i].luz); p.clarao.position.set(0, i ? .038 : .05, b); } g.add(p.clarao);
-  g.userData.p = p; g.userData.boca = new T.Vector3(0, .04, b); g.userData.n = i; return g;
+  const nos = [g, ...Object.values(p)], u = new Unido(nos, nos.map((_, k) => k ? 0 : -1), geoArma[im] ||= juntaPecas(nos)), geo = u.malha.geometry;
+  if (!geo.boundingSphere) { const x = new T.Box3(), v = new T.Vector3(), t = geo.attributes.tipo, fora = [p.clarao, p.cart].map(o => nos.indexOf(o)); for (let k = 0; k < t.count; k++) { const q = t.getX(k); if (!fora.includes(q)) x.expandByPoint(v.fromBufferAttribute(geo.attributes.position, k).add(q ? nos[q].position : v0)); } geo.boundingBox = x; geo.boundingSphere = new T.Sphere(new T.Vector3(0, 0, b / 2), .9); }
+  const r = new T.Group(); r.add(u.malha, u.borda); u.poe(); r.userData = { p, u, boca: new T.Vector3(0, .04, b), n: i }; return r;
 }
 // tiro: 1 no disparo e cai a 0. rec: 0..1 durante a recarga, -1 fora dela. Devolve onde a mão esquerda deve ir.
 const rampa = (x, a, b) => Math.max(0, Math.min(1, (x - a) / (b - a)));
-export function animaArma(g, tiro, rec, mao) {
+export function animaArma(g, tiro, rec, mao, brilho = 1) {
   const { p, n } = g.userData, vai = rec < 0 ? 0 : rampa(rec, .12, .3) - rampa(rec, .5, .68), puxa = rec < 0 ? 0 : rampa(rec, .76, .84) - rampa(rec, .88, .95);
   const giraF = n === 4 ? Math.max(puxa, Math.sin(Math.PI * rampa(1 - tiro, .3, .8))) : Math.max(tiro > .25 ? tiro : 0, puxa);
   if (p.ferrolho) { p.ferrolho.position.z = p.ferrolho.userData.o.z + giraF * (n ? .1 : .085); if (n === 4) p.ferrolho.rotation.z = Math.min(1, giraF * 2) * 1.1; }
@@ -161,11 +229,12 @@ export function animaArma(g, tiro, rec, mao) {
   const bomba = rec >= 0 ? puxa : Math.sin(Math.PI * rampa(1 - tiro, .3, .95)); if (p.bomba) p.bomba.position.z = p.bomba.userData.o.z + bomba * .13;
   if (p.cart) { const c = rec < 0 ? 0 : rampa(rec, .1, .72) * 3 % 1; p.cart.visible = rec > .1 && rec < .72; p.cart.position.set(0, -.2 + c * .15, -.08); }
   if (p.tambor) { p.tambor.rotation.z = -Math.floor(tiro * 0 + (g.userData.giro || 0)) * 1.047 - (tiro > 0 ? (1 - tiro) * 1.047 : 0) + (rec >= 0 ? -rampa(rec, .15, .85) * Math.PI * 4 : 0); p.tambor.position.x = p.tambor.userData.o.x - vai * (n === 7 ? .07 : .12); }
-  if (n === 5) { p.clarao.visible = tiro > .5 && tiro < .95; p.clarao.rotation.y = (tiro - .7) * 3; } else p.clarao.visible = tiro > (n === 4 ? .93 : n === 2 ? .85 : .72); if (n !== 5 && p.clarao.visible) { p.clarao.rotation.z = Math.floor(tiro * 40) * 1.3; p.clarao.scale.setScalar(.6 + tiro * .6); }
+  if (n === 5) { p.clarao.visible = tiro > .5 && tiro < .95; p.clarao.rotation.y = (tiro - .7) * 3; } else p.clarao.visible = tiro > (n === 4 ? .93 : n === 2 ? .85 : .72); if (n !== 5 && p.clarao.visible) { p.clarao.rotation.z = Math.floor(tiro * 40) * 1.3; p.clarao.scale.setScalar((.6 + tiro * .6) * brilho); }
   if (mao) {
     mao.set(...ARMAS[n].mao); if (n === 2) mao.z += bomba * .13;
     if (rec >= 0 && n !== 5) { const k = n === 2 ? rampa(rec, .02, .1) - rampa(rec, .72, .78) : rampa(rec, .02, .12) - rampa(rec, .68, .76); const q = n === 2 ? [0, p.cart.position.y - .03, -.08] : p.tambor ? [-.16 - vai * .08, 0, -.1] : [-.02, p.carr.position.y - .1, p.carr.position.z]; mao.x += (q[0] - mao.x) * k; mao.y += (q[1] - mao.y) * k; mao.z += (q[2] - mao.z) * k; }
   }
+  g.userData.u.poe();
 }
 
 // ---------- cabelos ----------
@@ -196,29 +265,29 @@ class Membro { // dois ossos com cotovelo/joelho resolvido por IK
 }
 const dobraJ = V(0, 0, -1), dobraD = V(.8, -.8, .2), dobraE = V(-.8, -.8, .2);
 
+const tinta = pal => ({ pal }), matMasc = toon('#2f3142', { side: T.DoubleSide }), matTenis = toon('#fff6e6'), geoCorpo = []; // tinta(n): cor n da paleta de cada boneco
 export class Boneco {
-  constructor(cor, visual = 0) {
-    this.raiz = new T.Group(); this.eixo = new T.Group(); this.raiz.add(this.eixo);
-    this.mCor = toon(cor); this.mCor2 = toon(escurece(cor, .6)); this.mPele = toon(PELES[0]); this.mMasc = toon('#2f3142', { side: T.DoubleSide }); this.mCalca = toon('#3f4f7d'); this.mTenis = toon('#fff6e6'); this.mSob = toon('#4a2c1c');
+  constructor(cor, visual = 0, molde = false) {
+    this.raiz = new T.Group(); this.eixo = new T.Group(); this.suporte = new T.Group(); this.raiz.add(this.suporte); // eixo guarda a pose e não é desenhado; a arma vai no suporte
     const cp = this.corpo = new T.Group(); cp.position.y = .4; this.eixo.add(cp);
     // moletom: tronco, barra, capuz e cordões
-    const t = new T.Mesh(gTronco, this.mCor); t.add(new T.Mesh(gTronco, matJunta)); cp.add(t);
-    cp.add(peca(tubo(.085, .16), this.mPele, 0, .42, 0, matJunta)); // pescoço
-    const quadril = peca(bola(.19, 18), this.mCalca, 0, .01, 0, matJunta); quadril.scale.set(1.02, .62, .9); cp.add(quadril);
-    const barra = peca(rosca(.205, .032, 24), this.mCor2, 0, .025, 0, matJunta); barra.rotation.x = Math.PI / 2; cp.add(barra);
-    const capuz = peca(rosca(.155, .062, 20), this.mCor2, 0, .375, .045, matJunta); capuz.rotation.x = Math.PI / 2 + .35; cp.add(capuz); const cap2 = peca(bola(.15, 16), this.mCor2, 0, .31, .19, matJunta); cap2.scale.set(1, 1, .6); cp.add(cap2);
-    for (const s of [-1, 1]) { const c = peca(tubo(.011, .13, .011, 8), this.mTenis, s * .055, .275, -.185); c.rotation.x = .25; cp.add(c); }
+    const t = new T.Mesh(gTronco, tinta(1)); t.add(new T.Mesh(gTronco, matJunta)); cp.add(t);
+    cp.add(peca(tubo(.085, .16), tinta(3), 0, .42, 0, matJunta)); // pescoço
+    const quadril = peca(bola(.19, 18), tinta(4), 0, .01, 0, matJunta); quadril.scale.set(1.02, .62, .9); cp.add(quadril);
+    const barra = peca(rosca(.205, .032, 24), tinta(2), 0, .025, 0, matJunta); barra.rotation.x = Math.PI / 2; cp.add(barra);
+    const capuz = peca(rosca(.155, .062, 20), tinta(2), 0, .375, .045, matJunta); capuz.rotation.x = Math.PI / 2 + .35; cp.add(capuz); const cap2 = peca(bola(.15, 16), tinta(2), 0, .31, .19, matJunta); cap2.scale.set(1, 1, .6); cp.add(cap2);
+    for (const s of [-1, 1]) { const c = peca(tubo(.011, .13, .011, 8), matTenis, s * .055, .275, -.185); c.rotation.x = .25; cp.add(c); }
     // cabeça
     const cb = this.cabeca = new T.Group(); cb.position.y = .68; cp.add(cb);
-    const rosto = peca(bola(.34, 28), this.mPele); rosto.scale.set(1.02, .97, .97); cb.add(rosto);
-    for (const s of [-1, 1]) { const o = peca(bola(.075, 12), this.mPele, s * .345, -.015, .02); o.scale.set(.6, 1, .8); cb.add(o); }
+    const rosto = peca(bola(.34, 28), tinta(3)); rosto.scale.set(1.02, .97, .97); cb.add(rosto);
+    for (const s of [-1, 1]) { const o = peca(bola(.075, 12), tinta(3), s * .345, -.015, .02); o.scale.set(.6, 1, .8); cb.add(o); }
     // máscara de pano: cobre nariz e boca, com pregas e elástico
-    const masc = r => new T.SphereGeometry(r, 24, 12, Math.PI * 1.5 - 1.12, 2.24, Math.PI * .505, .95), mk = peca(masc(.362), this.mMasc); mk.scale.set(1.02, .97, 1.02); cb.add(mk);
-    this.mBorda = toon(cor); const borda = peca(new T.TorusGeometry(.362, .012, 6, 26, 2.24), this.mBorda, 0, -.006, 0, false); borda.rotation.set(Math.PI / 2, 0, -Math.PI / 2 - 1.12); borda.scale.set(1.02, 1.02, 1); cb.add(borda);
+    const masc = r => new T.SphereGeometry(r, 24, 12, Math.PI * 1.5 - 1.12, 2.24, Math.PI * .505, .95), mk = peca(masc(.362), matMasc); mk.scale.set(1.02, .97, 1.02); cb.add(mk);
+    const borda = peca(new T.TorusGeometry(.362, .012, 6, 26, 2.24), tinta(1), 0, -.006, 0, false); borda.rotation.set(Math.PI / 2, 0, -Math.PI / 2 - 1.12); borda.scale.set(1.02, 1.02, 1); cb.add(borda);
     for (let i = -2; i <= 2; i++) { const x = i * .046, y = -.16, g = new T.Mesh(new T.CapsuleGeometry(.0095, .045, 4, 8), brilho); g.position.set(x, y, -Math.sqrt(.372 * .372 - x * x - y * y)); g.rotation.x = -.45; cb.add(g); } // costura
-    cb.add(peca(bola(.055, 12), this.mMasc, 0, -.07, .35)); this.pontas = [-1, 1].map(s => { const g = new T.Group(); g.position.set(s * .03, -.08, .37); g.rotation.z = s * .35; const c = peca(new T.ConeGeometry(.055, .23, 10), this.mMasc, 0, -.1, 0); c.scale.z = .4; g.add(c); cb.add(g); return g; });
-    const nariz = peca(bola(.05, 12), this.mMasc, 0, -.055, -.362, false); nariz.scale.set(1, .9, .7); cb.add(nariz);
-    for (const s of [-1, 1]) { const e = new T.Mesh(new T.TorusGeometry(.07, .009, 5, 14, Math.PI * 1.2), this.mMasc); e.position.set(s * .345, -.05, -.01); e.rotation.y = Math.PI / 2; cb.add(e); }
+    cb.add(peca(bola(.055, 12), matMasc, 0, -.07, .35)); this.pontas = [-1, 1].map(s => { const g = new T.Group(); g.position.set(s * .03, -.08, .37); g.rotation.z = s * .35; const c = peca(new T.ConeGeometry(.055, .23, 10), matMasc, 0, -.1, 0); c.scale.z = .4; g.add(c); cb.add(g); return g; });
+    const nariz = peca(bola(.05, 12), matMasc, 0, -.055, -.362, false); nariz.scale.set(1, .9, .7); cb.add(nariz);
+    for (const s of [-1, 1]) { const e = new T.Mesh(new T.TorusGeometry(.07, .009, 5, 14, Math.PI * 1.2), matMasc); e.position.set(s * .345, -.05, -.01); e.rotation.y = Math.PI / 2; cb.add(e); }
     // olhos e sobrancelhas
     this.olhos = [-1, 1].map(s => {
       const o = new T.Group(); o.position.set(s * .125, .075, -.3); o.rotation.y = -s * .3;
@@ -226,21 +295,29 @@ export class Boneco {
       const p = new T.Mesh(bola(.046, 12), olhoP); p.scale.set(.95, 1.2, .5); p.position.set(-s * .012, -.004, -.024); o.add(p);
       const l = new T.Mesh(bola(.016, 8), brilho); l.position.set(.016, .026, -.05); o.add(l); cb.add(o); return o;
     });
-    this.sobr = [-1, 1].map(s => { const b = peca(caixa(.13, .032, .03, .012), this.mSob, s * .125, .2, -.315); cb.add(b); return b; });
+    this.sobr = [-1, 1].map(s => { const b = peca(caixa(.13, .032, .03, .012), tinta(5), s * .125, .2, -.315); cb.add(b); return b; });
     // braços, mãos, pernas e tênis
-    this.bD = new Membro(this.eixo, gBraco, gJunta, this.mCor, .2); this.bE = new Membro(this.eixo, gBraco, gJunta, this.mCor, .2);
-    this.maoD = peca(bola(.07, 14), this.mPele, 0, 0, 0, matJunta); this.maoE = peca(bola(.07, 14), this.mPele, 0, 0, 0, matJunta); this.eixo.add(this.maoD, this.maoE);
-    this.pn = [0, 1].map(() => new Membro(this.eixo, gPerna, gJoelho, this.mCalca, .185));
+    this.bD = new Membro(this.eixo, gBraco, gJunta, tinta(1), .2); this.bE = new Membro(this.eixo, gBraco, gJunta, tinta(1), .2);
+    this.maoD = peca(bola(.07, 14), tinta(3), 0, 0, 0, matJunta); this.maoE = peca(bola(.07, 14), tinta(3), 0, 0, 0, matJunta); this.eixo.add(this.maoD, this.maoE);
+    this.pn = [0, 1].map(() => new Membro(this.eixo, gPerna, gJoelho, tinta(4), .185));
     const gt = new Pecas().add(bola(.105, 16), '#ffffff', 0, -.012, -.05, 0, 0, 0, 1, .36, 1.42), gg = gt.geo();
-    this.pes = [0, 1].map(() => { const g = new T.Group(), m = new T.Mesh(gg, matVert); m.add(new T.Mesh(gg, matJunta)); g.add(m); const f = peca(bola(.1, 16), this.mCor, 0, .034, -.04, matJunta); f.scale.set(.93, .72, 1.34); g.add(f); this.eixo.add(g); return g; });
-    this.arma = null; this.nArma = -1; this.fase = Math.random() * 6; this.quadro = -1; this.amassa = 0; this.noAr = false; this.pisca = Math.random() * 3; this.acum = 0; this.hx = 0;
-    this.setCor(cor); this.setVisual(visual);
+    this.pes = [0, 1].map(() => { const g = new T.Group(), m = new T.Mesh(gg, matVert); m.add(new T.Mesh(gg, matJunta)); g.add(m); const f = peca(bola(.1, 16), tinta(1), 0, .034, -.04, matJunta); f.scale.set(.93, .72, 1.34); g.add(f); this.eixo.add(g); return g; });
+    this.arma = null; this.nArma = -1; this.armas = []; this.fase = Math.random() * 6; this.estado = -1; this.troca = 0; this.dir = this.passo = 1; this.pRec = this.pBaixa = this.uD = 0; this.amassa = 0; this.noAr = false; this.pisca = Math.random() * 3; this.hx = 0;
+    this.cabelo = new T.Group(); cb.add(this.cabelo); this.paleta = Array.from({ length: 6 }, () => new T.Color());
+    const mb = [this.bD, this.bE, ...this.pn].flatMap(m => [m.a, m.b, m.j, m.o]), cab = [...this.pontas, ...this.olhos, ...this.sobr, this.cabelo];
+    this.nos = [this.eixo, cp, cb, ...cab, this.maoD, this.maoE, ...mb, ...this.pes]; this.pais = [-1, 0, 1, ...cab.map(() => 2), ...this.nos.slice(3 + cab.length).map(() => 0)];
+    this.mexe = [this.eixo, cp, cb, this.maoD, this.maoE, ...this.pes, null].map(o => ({ o, p: V(), q: new T.Quaternion(), s: V(1, 1, 1) })); // de onde sai a passagem de uma pose para outra
+    if (molde) return; this.setCor(cor); this.setVisual(visual);
   }
-  setCor(cor) { this.cor = cor; this.mCor.color.set(cor); this.mCor2.color.copy(escurece(cor, .6)); this.mBorda.color.set(cor); this.mCalca.color.set(['#5566ff', '#3b3650'].includes(cor) ? '#8f8a80' : '#3b4266'); if (this.visual !== undefined) this.setVisual(this.visual); }
+  setCor(cor) { this.cor = cor; const p = this.paleta; p[1].set(cor); p[2].copy(escurece(cor, .6)); p[4].set(['#5566ff', '#3b3650'].includes(cor) ? '#8f8a80' : '#3b4266'); }
   setVisual(v) { // cabelo + 6 * pele
-    this.visual = v; if (this.cabelo) { this.cabeca.remove(this.cabelo); this.cabelo.geometry.dispose(); } this.cabelo = fazCabelo(v % 6, this.cor); this.cabeca.add(this.cabelo); this.mPele.color.set(PELES[Math.floor(v / 6) % 5]); this.mSob.color.set(v % 6 === 1 ? '#5a3550' : CAB[v % 6]).multiplyScalar(.75);
+    this.visual = v; const h = v % 6, p = this.paleta; p[3].set(PELES[Math.floor(v / 6) % 5]); p[5].set(h === 1 ? '#5a3550' : CAB[h]).multiplyScalar(.75);
+    geoCorpo[h] ||= [false, true].map(l => { leve = l; const m = new Boneco('#fff', 0, true); m.cabelo.add(fazCabelo(h, '@1')); const g = juntaPecas(m.nos); g.boundingSphere = new T.Sphere(V(0, .8, 0), 1.3); leve = false; return g; }); // de perto e de longe
+    if (this.u) this.detalhe(this.longe); else { this.u = new Unido(this.nos, this.pais, geoCorpo[h][0], this.paleta); this.raiz.add(this.u.malha, this.u.borda); this.u.poe(); }
   }
-  setArma(i) { if (i === this.nArma) return; if (this.arma) this.eixo.remove(this.arma); this.nArma = i; this.arma = i < 0 ? null : fazArma(i); if (this.arma) this.eixo.add(this.arma); }
+  detalhe(longe) { this.longe = longe; this.u.malha.geometry = this.u.borda.geometry = geoCorpo[this.visual % 6][longe ? 1 : 0]; }
+  setArma(i) { if (i === this.nArma) return; const era = this.arma; if (era) this.suporte.remove(era); this.nArma = i; this.arma = i < 0 ? null : this.armas[i] ||= fazArma(i, true); if (this.arma) { this.suporte.add(this.arma); if (era) { this.arma.position.copy(era.position); this.arma.quaternion.copy(era.quaternion); this.arma.scale.copy(era.scale); } } }
+  some() { this.u.solta(); for (const a of this.armas) a?.userData.u.solta(); }
   // área de acerto: cápsulas presas ao corpo na pose que está na tela, com ~4 cm de folga. [x, y, z, x, y, z, raio, é cabeça]
   partes() {
     if (this.alvos) return this.alvos; this.eixo.updateMatrix(); this.corpo.updateMatrix(); this.cabeca.updateMatrix();
@@ -253,12 +330,14 @@ export class Boneco {
   }
   // s: {vel, frente, lado, chao, mira, danca, tiro(0..1), dor(0..1), rec(-1 ou 0..1)}
   anima(dt, t, s) {
-    this.fase += dt * s.vel * 1.95; this.acum += dt;
+    this.fase += dt * s.vel * 1.95; this.alvos = null; const liso = v => 1 - Math.exp(-dt * v);
     if (!s.chao) this.noAr = true; else if (this.noAr) { this.noAr = false; this.amassa = 1; }
-    // pose "em dois": só 12 desenhos por segundo, como animação feita à mão
-    const q = Math.floor(t * 12); if (q === this.quadro) return; this.quadro = q; this.alvos = null;
-    const d = Math.min(this.acum, .2); this.acum = 0; this.amassa = Math.max(0, this.amassa - d * 5);
-    const a = Math.min(1, s.vel / 5), f = this.fase, sen = Math.sin(f), cos = Math.cos(f), dir = s.frente < -.3 ? -1 : 1, c = this.corpo, e = this.eixo, m = s.mira, resp = Math.sin(t * 2.6) * (1 - a);
+    this.amassa = Math.max(0, this.amassa - dt * 5); this.dir += ((s.frente < -.3 ? -1 : 1) - this.dir) * liso(14); this.passo += ((Math.abs(s.lado) > .7 ? .25 : 1) - this.passo) * liso(14); this.pRec += ((s.rec >= 0 ? 1 : 0) - this.pRec) * liso(16);
+    // ao mudar de pose (pular, agachar, correr...), o corpo sai de onde estava e chega na nova em 0,16 s
+    const est = this.nArma * 32 + 32 | (s.danca ? 1 : 0) | (s.desliza ? 2 : 0) | (s.agacha ? 4 : 0) | (s.chao ? 8 : 0) | (s.corre ? 16 : 0); this.mexe[7].o = this.arma;
+    if (est !== this.estado) { this.livres = s.danca || !!(this.estado & 1) || (est ^ this.estado) > 31; if (this.estado >= 0) { this.troca = 1; for (const n of this.mexe) if (n.o) { n.p.copy(n.o.position); n.q.copy(n.o.quaternion); n.s.copy(n.o.scale); } } this.estado = est; }
+    this.troca = Math.max(0, this.troca - dt / .16); const mix = this.troca * this.troca * (3 - 2 * this.troca), suaviza = i => { const n = this.mexe[i]; if (mix > 0 && n.o) { n.o.position.lerp(n.p, mix); n.o.quaternion.slerp(n.q, mix); n.o.scale.lerp(n.s, mix); } };
+    const a = Math.min(1, s.vel / 5), f = this.fase, sen = Math.sin(f), cos = Math.cos(f), dir = this.dir, c = this.corpo, e = this.eixo, m = s.mira, resp = Math.sin(t * 2.6) * (1 - a);
     let sy = 1 + resp * .018 + Math.abs(cos) * .05 * a - this.amassa * .2 + s.dor * .1, y = Math.abs(cos) * .06 * a - this.amassa * .12 - .015; if (!s.chao) { sy = 1.08; y = .03; }
     e.rotation.set(0, 0, 0); c.rotation.set(-.2 * a * s.frente - s.tiro * -.08, -.22 + sen * .1 * a, -.14 * a * s.lado); this.cabeca.rotation.set(m * .5 + .14 * a * s.frente, .22 - sen * .08 * a, resp * .02);
     if (s.corre) { c.rotation.x = -.36; this.cabeca.rotation.x = m * .5 + .28; }
@@ -266,28 +345,29 @@ export class Boneco {
     const aga = s.agacha && !s.danca && !desl && s.chao; if (aga) { sy = .96 + resp * .012; y = -.19 + Math.abs(cos) * .025 * a; c.rotation.x = -.3; this.cabeca.rotation.x = m * .5 + .26; }
     const oD = V(.165, .3, 0), oE = V(-.165, .3, 0), pe = [V(), V()], g = this.arma;
     if (s.danca) {
-      const b = t * 7.2, k = Math.floor(t * 1.8) % 4, h = Math.abs(Math.sin(b)), u = k % 2; y = -.06 + h * .1; sy = .94 + h * .12; e.rotation.y = k === 3 ? t * 9 : Math.sin(b / 2) * .4; c.rotation.set(0, Math.sin(b / 2) * .3, Math.sin(b / 2) * .16); this.cabeca.rotation.set(Math.sin(b) * .12, 0, -Math.sin(b / 2) * .28);
-      this.maoD.position.set(.36, .78 + (u ? .5 : -.08) + Math.sin(b) * .12, -.12 - (u ? 0 : .18)); this.maoE.position.set(-.36, .78 + (u ? -.08 : .5) - Math.sin(b) * .12, -.12 - (u ? .18 : 0)); if (g) g.visible = false;
+      const b = t * 7.2, k = Math.floor(t * 1.8) % 4, h = Math.abs(Math.sin(b)), u = this.uD += (k % 2 - this.uD) * liso(18); y = -.06 + h * .1; sy = .94 + h * .12; e.rotation.y = k === 3 ? t * 9 : Math.sin(b / 2) * .4; c.rotation.set(0, Math.sin(b / 2) * .3, Math.sin(b / 2) * .16); this.cabeca.rotation.set(Math.sin(b) * .12, 0, -Math.sin(b / 2) * .28);
+      this.maoD.position.set(.36, .78 + (u * .58 - .08) + Math.sin(b) * .12, -.12 - (1 - u) * .18); this.maoE.position.set(-.36, .78 + (.5 - u * .58) - Math.sin(b) * .12, -.12 - u * .18); if (g) g.visible = false;
       this.pes.forEach((p, i) => { const l = i ? 1 : -1; p.position.set(l * .17, .045 + Math.max(0, Math.sin(b / 2) * l) * .2, -.02); p.rotation.set(0, -l * .4, 0); });
     } else {
       this.pes.forEach((p, i) => {
         const l = i ? 1 : -1, r = f + (i ? Math.PI : 0); if (desl) { p.position.set(l * .13, i ? .07 : .06, i ? -.5 : -.22); p.rotation.set(i ? .75 : .1, l * -.15, 0); return; } if (!s.chao) { p.position.set(l * .11, .16 + (i ? .1 : 0), i ? -.16 : .14); p.rotation.set(i ? .3 : -.7, 0, 0); return; }
-        const pr = (Math.abs(s.lado) > .7 ? .25 : 1) * (s.corre ? 1.3 : 1); p.position.set(l * .11 + Math.sin(r) * .2 * a * s.lado, .045 + Math.max(0, Math.cos(r)) * .2 * a, (i ? .05 : -.05) * (1 - a) - Math.sin(r) * .32 * a * pr * dir); p.rotation.set(-Math.max(-.3, Math.cos(r)) * .7 * a * dir, l * -.2 * (1 - a), 0);
+        const pr = this.passo * (s.corre ? 1.3 : 1); p.position.set(l * .11 + Math.sin(r) * .2 * a * s.lado, .045 + Math.max(0, Math.cos(r)) * .2 * a, (i ? .05 : -.05) * (1 - a) - Math.sin(r) * .32 * a * pr * dir); p.rotation.set(-Math.max(-.3, Math.cos(r)) * .7 * a * dir, l * -.2 * (1 - a), 0);
         if (aga) { p.position.x = l * .15 + Math.sin(r) * .12 * a * s.lado; p.position.y = .045 + Math.max(0, Math.cos(r)) * .09 * a + (i ? 0 : .05 * (1 - a)); p.position.z = (i ? -.17 : .15) * (1 - a) - Math.sin(r) * .2 * a * dir; if (!i) p.rotation.x = -.5 * (1 - a) + p.rotation.x * a; }
       });
       if (g) { // arma na altura do ombro; as duas mãos seguem as peças dela
-        g.visible = true; const ch = Math.cos(m), sh = Math.sin(m), A = ARMAS[this.nArma], pist = A.braco > .3, golpe = A.faca ? Math.sin(Math.PI * Math.min(1, (1 - s.tiro) * 1.5)) * (s.tiro > 0 ? 1 : 0) : 0, L = A.braco - (A.faca ? -golpe * .16 : s.tiro > .5 ? s.tiro * .09 : 0), py = (desl ? .58 : s.corre ? .6 : aga ? .7 : .715) + y + resp * .008, baixa = s.corre && !desl && s.tiro < .1 && s.rec < 0, x = A.faca ? .24 - golpe * .34 : pist ? .09 : .13;
-        g.position.set(x, py + sh * L, -.06 - ch * L); g.rotation.set(m + (A.faca ? .5 - golpe * .5 : s.tiro > .5 ? s.tiro * .2 : 0) + (s.rec >= 0 ? .25 : 0), A.faca ? golpe * 1.1 - .3 : pist ? .02 : .05, s.rec >= 0 ? .35 * Math.sin(Math.min(1, s.rec) * Math.PI) : 0); g.scale.setScalar(1.12); animaArma(g, s.tiro, s.rec, mE); if (desl) g.position.z += .16; if (baixa) { g.position.z += .02; g.position.x += sen * .04; g.rotation.x -= .35; g.rotation.y += .75; } g.updateMatrix();
+        g.visible = true; const ch = Math.cos(m), sh = Math.sin(m), A = ARMAS[this.nArma], pist = A.braco > .3, golpe = A.faca ? Math.sin(Math.PI * Math.min(1, (1 - s.tiro) * 1.5)) * (s.tiro > 0 ? 1 : 0) : 0, L = A.braco - (A.faca ? -golpe * .16 : Math.max(0, s.tiro * 2 - 1) * .09), py = (desl ? .58 : s.corre ? .6 : aga ? .7 : .715) + y + resp * .008, baixa = s.corre && !desl && s.tiro < .1 && s.rec < 0, pb = this.pBaixa += ((baixa ? 1 : 0) - this.pBaixa) * liso(16), x = A.faca ? .24 - golpe * .34 : pist ? .09 : .13;
+        g.position.set(x, py + sh * L, -.06 - ch * L); g.rotation.set(m + (A.faca ? .5 - golpe * .5 : Math.max(0, s.tiro * 2 - 1) * .2) + this.pRec * .25, A.faca ? golpe * 1.1 - .3 : pist ? .02 : .05, s.rec >= 0 ? .35 * Math.sin(Math.min(1, s.rec) * Math.PI) : 0); g.scale.setScalar(1.12); animaArma(g, s.tiro, s.rec, mE); if (desl) g.position.z += .16; g.position.z += .02 * pb; g.position.x += sen * .04 * pb; g.rotation.x -= .35 * pb; g.rotation.y += .75 * pb; suaviza(7); g.updateMatrix();
         this.maoD.position.set(.012, -.08, A.maoD).applyMatrix4(g.matrix); if (A.faca) this.maoE.position.set(-.27, .5 + y + Math.abs(cos) * .06 * a, -.14 + sen * .2 * a); else this.maoE.position.copy(mE).applyMatrix4(g.matrix);
       }
     }
-    const sx = 1 / Math.sqrt(sy); c.scale.set(sx, sy, sx); c.position.set(0, .4 + y, desl ? .12 : 0); c.updateMatrix(); oD.applyMatrix4(c.matrix); oE.applyMatrix4(c.matrix); this.bD.liga(oD, this.maoD.position, dobraD); this.bE.liga(oE, this.maoE.position, dobraE);
+    const sx = 1 / Math.sqrt(sy); c.scale.set(sx, sy, sx); c.position.set(0, .4 + y, desl ? .12 : 0); for (let i = 0; i < 7; i++) if (i < 3 || i > 4 || this.livres || !g) suaviza(i); c.updateMatrix(); oD.applyMatrix4(c.matrix); oE.applyMatrix4(c.matrix); this.bD.liga(oD, this.maoD.position, dobraD); this.bE.liga(oE, this.maoE.position, dobraE);
     this.pn.forEach((p, i) => { const h = V((i ? 1 : -1) * .1, .03, 0).applyMatrix4(c.matrix), k = pe[i].copy(this.pes[i].position); k.y += .07; k.z += .01; p.liga(h, k, desl ? eixoY : dobraJ); });
     // cabelo, nó da máscara e expressão
     this.pontas.forEach((g, i) => { g.rotation.x = -(a * .8 + .25) + Math.sin(t * (3 + a * 10) + i) * .16; });
-    const alvo = -a * .1 + (s.chao ? 0 : .1) + sen * a * .05; this.hx += (alvo - this.hx) * .5; this.cabelo.rotation.x = this.hx * .5; this.cabelo.scale.y = 1 + Math.abs(cos) * .06 * a + (s.chao ? 0 : .08);
-    this.pisca -= d; if (this.pisca < 0) this.pisca = 1.5 + Math.random() * 3;
+    const alvo = -a * .1 + (s.chao ? 0 : .1) + sen * a * .05; this.hx += (alvo - this.hx) * liso(8); this.cabelo.rotation.x = this.hx * .5; this.cabelo.scale.y = 1 + Math.abs(cos) * .06 * a + (s.chao ? 0 : .08);
+    this.pisca -= dt; if (this.pisca < 0) this.pisca = 1.5 + Math.random() * 3;
     const ol = s.dor > .2 ? .3 : this.pisca < .12 ? .1 : s.danca ? .5 : 1; for (const o of this.olhos) o.scale.y = ol; this.sobr.forEach((b, i) => { const l = i ? 1 : -1, br = s.dor > .2 ? -1 : s.danca ? -.6 : .9; b.rotation.z = l * .22 * br; b.position.y = s.danca ? .225 : .2 - (br > 0 ? .012 : 0); });
-    const br = s.dor > .3 ? .5 : 0; this.mCor.emissive.setRGB(br, br, br); this.mPele.emissive.setRGB(br * .6, br * .3, br * .3);
+    const br = s.dor > .3 ? .5 : 0; this.u.mat.emissive.setRGB(br, br * .75, br * .75);
+    this.suporte.position.copy(e.position); this.suporte.quaternion.copy(e.quaternion); this.u.poe();
   }
 }
